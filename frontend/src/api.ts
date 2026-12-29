@@ -86,6 +86,20 @@ export type DiagnosticFinding = {
 }
 export type DiagnosticCheck = { category: string; status: 'ok' | 'findings' | 'unavailable' | 'skipped'; message?: string; tookMs: number }
 export type DiagnosticRun = { id: string; startedAt: string; finishedAt: string; tookMs: number; findings: DiagnosticFinding[]; checks: DiagnosticCheck[]; counts: Record<string, number> }
+export type AIStatus = { configured: boolean; available: boolean; provider: string; endpoint?: string; message?: string }
+export type AIChatResponse = {
+  id: string; summary: string; facts?: string[]; hypotheses?: string[]; recommendations?: string[]
+  commands?: { command: string; effect: string; risk: string; needsConfirmation: boolean }[]
+  evidenceRefs?: string[]
+}
+export type AIMessage = { id: string; role: 'user' | 'assistant'; content?: string; response?: AIChatResponse; createdAt: string; redacted?: boolean }
+export type AIConversation = { id: string; messages: AIMessage[]; updatedAt: string }
+export type AIOverview = {
+  status: AIStatus
+  state: { provider?: string; enabled: boolean; model?: string; sentContextNotice: boolean }
+  conversations: AIConversation[]
+}
+
 export type RepairRecord = {
   id: string; startedAt: string; finishedAt?: string; action: string; target: string
   status: 'running' | 'completed' | 'failed'; message?: string; verified: boolean; confirmation: boolean
@@ -136,4 +150,11 @@ export const api = {
   diagnosticsRun: () => post<{ started: boolean }>('/api/v1/diagnostics/run', { confirm: true }),
   diagnosticsRepair: (action: string, target = '') =>
     post<RepairRecord>('/api/v1/diagnostics/repairs', { action, target, confirm: true }),
+  ai: () => get<AIOverview>('/api/v1/ai'),
+  aiConfig: (enabled: boolean, baseUrl = '', model = '') =>
+    post<{ configured: boolean; enabled: boolean; status?: AIStatus }>('/api/v1/ai/config', { enabled, baseUrl, model }),
+  aiChat: (message: string, conversationId = '', findingId = '') =>
+    post<{ conversationId: string; response: AIChatResponse }>('/api/v1/ai/chat', { message, conversationId, findingId }),
+  aiCancel: (conversationId: string) =>
+    post<{ cancelled: boolean }>(`/api/v1/ai/cancel/${encodeURIComponent(conversationId)}`, {}),
 }

@@ -52,6 +52,7 @@ func main() {
 		log.Fatalf("marketplace no disponible: %v", err)
 	}
 	diagnosticsEngine := newDiagnostics(orionStateDir())
+	aiEngine := newAIBridge(orionStateDir())
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /api/v1/metrics", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, collector.collect()) })
@@ -76,6 +77,10 @@ func main() {
 	mux.HandleFunc("GET /api/v1/diagnostics/history", diagnosticsEngine.historyHandler)
 	mux.HandleFunc("POST /api/v1/diagnostics/run", diagnosticsEngine.runHandler)
 	mux.HandleFunc("POST /api/v1/diagnostics/repairs", diagnosticsEngine.repairActionHandler)
+	mux.HandleFunc("GET /api/v1/ai", aiEngine.overviewHandler)
+	mux.HandleFunc("POST /api/v1/ai/config", aiEngine.configHandler)
+	mux.HandleFunc("POST /api/v1/ai/chat", func(w http.ResponseWriter, r *http.Request) { aiEngine.chatHandler(diagnosticsEngine, w, r) })
+	mux.HandleFunc("POST /api/v1/ai/cancel/{conversation}", aiEngine.cancelHandler)
 	mux.Handle("/", spaHandler())
 	server := &http.Server{
 		Addr: net.JoinHostPort("127.0.0.1", port), Handler: securityHeaders(mux),

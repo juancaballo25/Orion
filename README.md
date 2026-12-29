@@ -42,6 +42,18 @@ Orión incluye un módulo de diagnóstico local que no depende de IA:
 - El motor no acepta shell arbitrario, scripts externos, objetivos libres ni cambios sin autorización.
 - Las operaciones sensibles deben ejecutarse con los permisos controlados del usuario o mecanismos locales de autorización; la aplicación no se ejecuta como root.
 
+## Asistente IA
+
+Orión incluye un puente opcional de lectura hacia un proveedor compatible con OpenCode/OpenAI:
+
+- OpenCode se detecta como proveedor externo, pero Orión no lo instala ni inicia servicios del host.
+- La configuración admite únicamente endpoints HTTP o HTTPS hacia `127.0.0.1`, `localhost` o `::1`.
+- El contexto enviado se limita al último resultado del diagnóstico y, si se solicita, al hallazgo seleccionado.
+- Los secretos detectados en mensajes, errores y contexto se redactan antes de enviar o persistir.
+- El agente no tiene herramientas, sockets Docker, credenciales, acceso a archivos ni autoridad para ejecutar operaciones.
+- Toda respuesta se estructura como hechos, hipótesis y recomendaciones; los comandos son propuestas que nunca se ejecutan automáticamente.
+- Las operaciones siguen usando los módulos de control existentes, con confirmación, auditoría y verificación.
+
 ## Desarrollo
 
 En dos terminales, inicia el backend y Vite:

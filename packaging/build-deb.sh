@@ -41,7 +41,7 @@ Depends: libc6
 Recommends: xdg-utils
 Description: Local Linux server administration console
  Orión gathers real system metrics from the local machine and offers
- confirmed administration of systemd services, processes, Docker, diagnostics and a
+ confirmed administration of systemd services, processes, Docker, diagnostics, AI proposals and a
  curated application marketplace through a web interface bound to
  127.0.0.1.
  .

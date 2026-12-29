@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { Marketplace } from './Marketplace'
 import { Diagnostics } from './Diagnostics'
+import { AIAssistantPage } from './AIAssistant'
 import { api, type Availability, type ContainerDetails, type ContainerInfo, type DockerAction, type DockerImageInfo, type DockerOverview, type ProcessStats, type ServiceAction, type ServiceInfo, type Snapshot } from './api'
 
 type Page = 'dashboard' | 'system' | 'processes' | 'services' | 'docker' | 'marketplace' | 'diagnostics' | 'assistant' | 'settings'
@@ -683,10 +684,7 @@ function StatusPill({ status, detail }: { status: string; detail?: string }) {
 
 
 function AssistantPage() {
-  return <>
-    <PageTitle eyebrow="Integraciones futuras" title="Asistente IA" description="Un espacio preparado para integrar agentes de desarrollo locales." />
-    <section className="assistant-panel panel"><div className="assistant-mark"><CircleHelp size={23} /></div><div className="eyebrow">Sin conexión configurada</div><h2>Orión no está conectado a un agente</h2><p>Esta versión no ejecuta OpenCode ni envía datos del servidor a servicios de IA. La integración con agentes queda pendiente.</p><div className="assistant-status"><span className="status-pill inactive"><i />No conectado</span><span>Sin procesos de IA en ejecución</span></div></section>
-  </>
+  return <AIAssistantPage />
 }
 
 function SettingsPage({ theme, setTheme }: { theme: 'dark' | 'light'; setTheme: (theme: 'dark' | 'light') => void }) {
