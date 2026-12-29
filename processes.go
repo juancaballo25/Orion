@@ -272,11 +272,11 @@ func processSignalError(err error) (int, string, string) {
 	case errors.Is(err, errProcessChanged):
 		return 409, "PROCESS_CHANGED", "El PID ahora corresponde a otro proceso; actualiza la lista"
 	case errors.Is(err, errProcessCritical):
-		return 403, "PROCESS_PROTECTED", "OriónF protege este proceso crítico"
+		return 403, "PROCESS_PROTECTED", "Orión protege este proceso crítico"
 	case errors.Is(err, errProcessOwner):
 		return 403, "PRIVILEGE_REQUIRED", "El proceso pertenece a otro usuario y requiere privilegios especiales"
 	case errors.Is(err, errProcessSignallingUnsupported):
-		return 503, "SIGNALLING_UNSUPPORTED", "Este sistema no ofrece señales seguras a procesos desde OriónF"
+		return 503, "SIGNALLING_UNSUPPORTED", "Este sistema no ofrece señales seguras a procesos desde Orión"
 	default:
 		return 500, "SIGNAL_FAILED", "No se pudo enviar la señal"
 	}

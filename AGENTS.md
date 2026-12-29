@@ -1,4 +1,4 @@
-# OriónF development rules
+# Orión development rules
 
 - Use `ponytail` in full mode for code changes. Reuse existing code and keep implementations small, readable, secure, and tested.
 - Use the project `vercel-react-best-practices` skill for React changes. Do not add React or build dependencies without a concrete need.

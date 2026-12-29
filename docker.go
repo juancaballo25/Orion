@@ -427,7 +427,7 @@ func (b *limitedBuffer) String() string { b.mu.Lock(); defer b.mu.Unlock(); retu
 
 func dockerActionHandler(w http.ResponseWriter, r *http.Request) {
 	if !sameOriginRequest(r) {
-		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de OriónF")
+		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de Orión")
 		return
 	}
 	id := r.PathValue("id")
@@ -459,7 +459,7 @@ func dockerActionHandler(w http.ResponseWriter, r *http.Request) {
 
 func imageActionHandler(w http.ResponseWriter, r *http.Request) {
 	if !sameOriginRequest(r) {
-		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de OriónF")
+		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de Orión")
 		return
 	}
 	id := r.PathValue("id")
@@ -490,7 +490,7 @@ func imageActionHandler(w http.ResponseWriter, r *http.Request) {
 
 func imagePullHandler(w http.ResponseWriter, r *http.Request) {
 	if !sameOriginRequest(r) {
-		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de OriónF")
+		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de Orión")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))

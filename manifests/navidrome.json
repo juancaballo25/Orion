@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "navidrome",
+  "name": "Navidrome",
+  "description": "Servidor de música autoalojado compatible con Subsonic. Reproduce tu biblioteca personal desde cualquier cliente compatible.",
+  "developer": "Navidrome contributors",
+  "license": "GPL-3.0",
+  "repository": "https://github.com/navidrome/navidrome",
+  "homepage": "https://www.navidrome.org",
+  "version": "0.66.0",
+  "category": "medios",
+  "maintained": true,
+  "compatibility": "Linux con Docker (amd64, arm64)",
+  "requirements": [
+    "Docker 20.10 o posterior",
+    "Puerto 4533 libre en el host",
+    "Carpeta de música: tras instalar, coloca tu biblioteca en el volumen orionf-navidrome-music"
+  ],
+  "verifiedOn": "2026-12-28",
+  "install": {
+    "method": "docker",
+    "image": "deluan/navidrome:0.66.0",
+    "container": "orionf-navidrome",
+    "ports": [{ "host": 4533, "container": 4533, "protocol": "tcp" }],
+    "volumes": [
+      { "name": "orionf-navidrome-data", "path": "/data" },
+      { "name": "orionf-navidrome-music", "path": "/music" }
+    ],
+    "env": {},
+    "memory": "1g"
+  }
+}

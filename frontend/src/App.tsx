@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, Box, Check, ChevronRight, CircleAlert, CircleHelp,
-  Cpu, Database, ExternalLink, HardDrive, House, Info, Layers3, MemoryStick,
-  Moon, Network, PackageOpen, RefreshCw, Server, Settings, Sun, Thermometer, Timer, Workflow,
+  Cpu, Database, HardDrive, House, Info, Layers3, MemoryStick,
+  Moon, Network, PackageOpen, RefreshCw, Server, Settings, Stethoscope, Sun, Thermometer, Timer, Workflow,
 } from 'lucide-react'
+import { Marketplace } from './Marketplace'
+import { Diagnostics } from './Diagnostics'
 import { api, type Availability, type ContainerDetails, type ContainerInfo, type DockerAction, type DockerImageInfo, type DockerOverview, type ProcessStats, type ServiceAction, type ServiceInfo, type Snapshot } from './api'
 
-type Page = 'dashboard' | 'system' | 'processes' | 'services' | 'docker' | 'marketplace' | 'assistant' | 'settings'
+type Page = 'dashboard' | 'system' | 'processes' | 'services' | 'docker' | 'marketplace' | 'diagnostics' | 'assistant' | 'settings'
 
 const navigation: { id: Page; label: string; icon: typeof House }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: House },
@@ -15,18 +17,11 @@ const navigation: { id: Page; label: string; icon: typeof House }[] = [
   { id: 'services', label: 'Servicios', icon: Workflow },
   { id: 'docker', label: 'Docker', icon: Box },
   { id: 'marketplace', label: 'Marketplace', icon: PackageOpen },
+  { id: 'diagnostics', label: 'Diagnósticos', icon: Stethoscope },
   { id: 'assistant', label: 'Asistente IA', icon: CircleHelp },
   { id: 'settings', label: 'Ajustes', icon: Settings },
 ]
 
-const appCatalog = [
-  { name: 'Docker', category: 'Contenedores', description: 'Plataforma para construir y ejecutar aplicaciones en contenedores.', url: 'https://www.docker.com/' },
-  { name: 'Caddy', category: 'Red y proxy', description: 'Servidor web con HTTPS automático y configuración sencilla.', url: 'https://caddyserver.com/' },
-  { name: 'PostgreSQL', category: 'Base de datos', description: 'Base de datos relacional de código abierto.', url: 'https://www.postgresql.org/' },
-  { name: 'Syncthing', category: 'Sincronización', description: 'Sincronización continua de archivos entre dispositivos propios.', url: 'https://syncthing.net/' },
-  { name: 'Uptime Kuma', category: 'Monitorización', description: 'Panel autoalojado para comprobar la disponibilidad de servicios.', url: 'https://uptime.kuma.pet/' },
-  { name: 'Gitea', category: 'Desarrollo', description: 'Servicio ligero y autoalojado de alojamiento Git.', url: 'https://about.gitea.com/' },
-]
 
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 })
 const bytes = (value: number) => {
@@ -115,9 +110,9 @@ export function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <button className="brand" onClick={() => setPage('dashboard')} aria-label="OriónF, ir al dashboard">
+        <button className="brand" onClick={() => setPage('dashboard')} aria-label="Orión, ir al dashboard">
           <span className="brand-mark"><span /></span>
-          <span className="brand-copy"><strong>OriónF</strong><small>Monitor local</small></span>
+          <span className="brand-copy"><strong>Orión</strong><small>Consola local</small></span>
         </button>
         <div className="nav-caption">Supervisión</div>
         <nav className="navigation" aria-label="Navegación principal">
@@ -131,16 +126,16 @@ export function App() {
         <div className="sidebar-bottom">
           <div className="connection-card">
             <span className={`connection-dot ${snapshot && !metricsError ? 'is-live' : ''}`} />
-            <div><strong>{metricsError ? 'API sin conexión' : snapshot ? 'Agente local activo' : 'Conectando'}</strong><span>Solo lectura · localhost</span></div>
+            <div><strong>{metricsError ? 'API sin conexión' : snapshot ? 'Agente local activo' : 'Conectando'}</strong><span>Local · sin nube</span></div>
           </div>
-          <div className="sidebar-version">OriónF <span>v0.1.0</span></div>
+          <div className="sidebar-version">Orión <span>v0.1.0</span></div>
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
-          <div className="mobile-brand"><span className="brand-mark"><span /></span><strong>OriónF</strong></div>
-          <div className="breadcrumb"><span>OriónF</span><ChevronRight size={14} aria-hidden="true" /><strong>{currentPage.label}</strong></div>
+          <div className="mobile-brand"><span className="brand-mark"><span /></span><strong>Orión</strong></div>
+          <div className="breadcrumb"><span>Orión</span><ChevronRight size={14} aria-hidden="true" /><strong>{currentPage.label}</strong></div>
           <div className="topbar-status">
             <span className={`status-indicator ${snapshot && !metricsError ? 'is-live' : ''}`} />
             <span>{metricsError ? 'Desconectado' : snapshot ? 'Sistema en línea' : 'Conectando'}</span>
@@ -158,6 +153,7 @@ export function App() {
           {page === 'services' && <ServicesPage data={services} error={listError} query={query} setQuery={setQuery} items={filteredServices} onRefresh={() => { void refreshServices() }} />}
           {page === 'docker' && <DockerPage overview={docker} images={images} error={listError} query={query} setQuery={setQuery} items={filteredContainers} onRefresh={() => { void refreshDocker() }} />}
           {page === 'marketplace' && <Marketplace />}
+          {page === 'diagnostics' && <Diagnostics />}
           {page === 'assistant' && <AssistantPage />}
           {page === 'settings' && <SettingsPage theme={theme} setTheme={setTheme} />}
         </div>
@@ -166,7 +162,7 @@ export function App() {
   )
 }
 
-function PageTitle({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children?: React.ReactNode }) {
+export function PageTitle({ eyebrow, title, description, children }: { eyebrow: string; title: string; description: string; children?: React.ReactNode }) {
   return <div className="page-title-row"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{description}</p></div>{children}</div>
 }
 
@@ -214,7 +210,7 @@ function Dashboard({ snapshot, history, error }: { snapshot: Snapshot | null; hi
           <div className="quick-link" aria-hidden="true">Datos leídos desde el sistema operativo</div>
         </article>
       </section>
-      <div className="dashboard-note"><Info size={15} /><span>Las métricas se obtienen del sistema local. OriónF no aplica cambios ni administra servicios.</span></div>
+      <div className="dashboard-note"><Info size={15} /><span>Las métricas salen del sistema local. Toda acción administrativa pide confirmación explícita y queda registrada en el backend.</span></div>
     </>}
   </>
 }
@@ -280,10 +276,10 @@ function SystemPage({ snapshot, error }: { snapshot: Snapshot | null; error: boo
   </>
 }
 
-function SectionHeading({ icon, title, className = '' }: { icon: React.ReactNode; title: string; className?: string }) {
+export function SectionHeading({ icon, title, className = '' }: { icon: React.ReactNode; title: string; className?: string }) {
   return <div className={`section-heading ${className}`}><span className="section-icon">{icon}</span><h2>{title}</h2></div>
 }
-function InfoRows({ rows }: { rows: [string, string][] }) {
+export function InfoRows({ rows }: { rows: [string, string][] }) {
   return <dl className="info-rows">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'No disponible'}</dd></div>)}</dl>
 }
 
@@ -375,8 +371,8 @@ function ProcessDetailDialog({ process, onClose }: { process: ProcessStats; onCl
         <div><span>CPU</span><strong>{process.cpuAvailable ? percent(process.cpuPercent) : 'Midiendo…'}</strong></div><div><span>RAM</span><strong>{bytes(process.memoryBytes)} · {percent(process.memoryPercent)}</strong></div>
         <div><span>Tiempo de ejecución</span><strong>{duration(process.runtimeSeconds)}</strong></div><div><span>Hilos</span><strong>{process.threads}</strong></div>
       </div>
-      {process.critical && <div className="process-warning"><CircleAlert size={16} /><span>Proceso crítico protegido. OriónF no permite enviarle señales.</span></div>}
-      {!process.critical && process.requiresPrivileges && <div className="process-warning"><CircleAlert size={16} /><span>Es propiedad de otro usuario. Requiere privilegios especiales; OriónF no eleva permisos de procesos.</span></div>}
+      {process.critical && <div className="process-warning"><CircleAlert size={16} /><span>Proceso crítico protegido. Orión no permite enviarle señales.</span></div>}
+      {!process.critical && process.requiresPrivileges && <div className="process-warning"><CircleAlert size={16} /><span>Es propiedad de otro usuario. Requiere privilegios especiales; Orión no eleva permisos de procesos.</span></div>}
       {process.canTerminate && <>
         <label className="action-select-label" htmlFor="process-signal">Señal</label>
         <select id="process-signal" value={signal} disabled={working || result?.success} onChange={(event) => { setSignal(event.target.value as 'SIGTERM' | 'SIGKILL'); setConfirmed(false); setResult(null) }}><option value="SIGTERM">SIGTERM · solicitar cierre limpio</option><option value="SIGKILL">SIGKILL · forzar terminación inmediata</option></select>
@@ -421,7 +417,7 @@ function ServiceActionDialog({ service, onClose, onRefresh }: { service: Service
     target={{ overline: 'Servicio seleccionado', label: service.name, detail: service.description }}
     options={(Object.keys(serviceActionLabels) as ServiceAction[]).map((value) => ({ value, label: serviceActionLabels[value], help: serviceActionHelp[value] }))}
     defaultOption="restart"
-    note="systemd solicitará autorización de PolicyKit si es necesaria. OriónF no solicita ni almacena contraseñas."
+    note="systemd solicitará autorización de PolicyKit si es necesaria. Orión no solicita ni almacena contraseñas."
     submitLabel={(value) => `Autorizar y ${serviceActionLabels[value as ServiceAction].toLowerCase()}`}
     onConfirm={(value) => api.serviceAction(service.name, value as ServiceAction)}
     successText={(value) => `${serviceActionLabels[value as ServiceAction]} completado mediante systemd.`}
@@ -552,14 +548,14 @@ function DockerPage({ overview, images, error, query, setQuery, items, onRefresh
         </tr>)}</tbody></table></div>}
       </section>
     </>}
-    <div className="dashboard-note"><Info size={15} /><span>OriónF solo ejecuta subcomandos Docker permitidos, siempre con confirmación explícita y registro en el backend. No ofrece shell ni acceso root.</span></div>
+    <div className="dashboard-note"><Info size={15} /><span>Orión solo ejecuta subcomandos Docker permitidos, siempre con confirmación explícita y registro en el backend. No ofrece shell ni acceso root.</span></div>
     {detail && <ContainerDetailDialog container={detail} onClose={() => setDetail(null)} onRefresh={onRefresh} />}
     {managed && <ConfirmActionDialog
       heading="Administrar contenedor"
       target={{ overline: 'Contenedor seleccionado', label: managed.name, detail: `${managed.image} · ${managed.id.slice(0, 12)}` }}
       options={(Object.keys(dockerActionLabels) as DockerAction[]).map((value) => ({ value, label: dockerActionLabels[value], help: dockerActionHelp[value] }))}
       defaultOption={managed.state === 'running' ? 'restart' : 'start'}
-      note="El usuario actual debe tener permiso para administrar Docker (por ejemplo, pertenecer al grupo docker). OriónF no pide contraseñas."
+      note="El usuario actual debe tener permiso para administrar Docker (por ejemplo, pertenecer al grupo docker). Orión no pide contraseñas."
       submitLabel={(value) => `${dockerActionLabels[value as DockerAction]}`}
       onConfirm={(value) => api.dockerAction(managed.id, value as DockerAction)}
       successText={(value) => `${dockerActionLabels[value as DockerAction]} enviado a Docker. Actualiza el estado para ver el resultado.`}
@@ -685,17 +681,11 @@ function StatusPill({ status, detail }: { status: string; detail?: string }) {
   return <span className={`status-pill ${active ? 'active' : 'inactive'}`}><i />{detail ?? status}{detail && <small>{status}</small>}</span>
 }
 
-function Marketplace() {
-  return <>
-    <PageTitle eyebrow="Catálogo informativo" title="Marketplace" description="Aplicaciones conocidas para servidores Linux. Las instalaciones aún no están disponibles." />
-    <div className="catalog-grid">{appCatalog.map((app) => <article className="panel catalog-card" key={app.name}><div className="catalog-top"><span className="catalog-mark"><Database size={18} /></span><span className="catalog-category">{app.category}</span></div><h2>{app.name}</h2><p>{app.description}</p><a href={app.url} target="_blank" rel="noreferrer">Sitio oficial <ExternalLink size={14} aria-hidden="true" /></a></article>)}</div>
-  </>
-}
 
 function AssistantPage() {
   return <>
-    <PageTitle eyebrow="Integraciones futuras" title="Asistente IA" description="Un espacio preparado para integrar agentes de desarrollo local." />
-    <section className="assistant-panel panel"><div className="assistant-mark"><CircleHelp size={23} /></div><div className="eyebrow">Sin conexión configurada</div><h2>OriónF no está conectado a un agente</h2><p>Esta versión no ejecuta OpenCode ni envía datos del servidor a servicios de IA. La integración con agentes queda pendiente.</p><div className="assistant-status"><span className="status-pill inactive"><i />No conectado</span><span>Sin procesos de IA en ejecución</span></div></section>
+    <PageTitle eyebrow="Integraciones futuras" title="Asistente IA" description="Un espacio preparado para integrar agentes de desarrollo locales." />
+    <section className="assistant-panel panel"><div className="assistant-mark"><CircleHelp size={23} /></div><div className="eyebrow">Sin conexión configurada</div><h2>Orión no está conectado a un agente</h2><p>Esta versión no ejecuta OpenCode ni envía datos del servidor a servicios de IA. La integración con agentes queda pendiente.</p><div className="assistant-status"><span className="status-pill inactive"><i />No conectado</span><span>Sin procesos de IA en ejecución</span></div></section>
   </>
 }
 
@@ -704,13 +694,13 @@ function SettingsPage({ theme, setTheme }: { theme: 'dark' | 'light'; setTheme: 
     <PageTitle eyebrow="Preferencias locales" title="Ajustes" description="Configuración de esta interfaz en este navegador" />
     <div className="settings-layout">
       <section className="panel settings-panel"><SectionHeading icon={<Sun size={17} />} title="Apariencia" /><p>El tema se guarda localmente en este navegador.</p><div className="theme-options"><button className={`theme-option ${theme === 'dark' ? 'chosen' : ''}`} onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'}><Moon size={19} /><span><strong>Oscuro</strong><small>Fondo de baja luminosidad</small></span>{theme === 'dark' && <Check size={17} />}</button><button className={`theme-option ${theme === 'light' ? 'chosen' : ''}`} onClick={() => setTheme('light')} aria-pressed={theme === 'light'}><Sun size={19} /><span><strong>Claro</strong><small>Interfaz luminosa</small></span>{theme === 'light' && <Check size={17} />}</button></div></section>
-      <section className="panel settings-panel"><SectionHeading icon={<Info size={17} />} title="Acerca de OriónF" /><InfoRows rows={[["Versión", '0.1.0'], ['Tipo de aplicación', 'Monitor local de solo lectura'], ['Dirección del backend', '127.0.0.1'], ['Actualización de métricas', 'Cada 3 segundos']]} /><div className="settings-foot"><span className="status-indicator is-live" />No requiere servicios cloud</div></section>
+      <section className="panel settings-panel"><SectionHeading icon={<Info size={17} />} title="Acerca de Orión" /><InfoRows rows={[["Versión", '0.1.0'], ['Tipo de aplicación', 'Consola de administración local'], ['Dirección del backend', '127.0.0.1'], ['Actualización de métricas', 'Cada 3 segundos']]} /><div className="settings-foot"><span className="status-indicator is-live" />No requiere servicios cloud</div></section>
     </div>
   </>
 }
 
-function LoadingState({ label }: { label: string }) { return <div className="loading-state" role="status"><span className="loading-line" />{label}</div> }
+export function LoadingState({ label }: { label: string }) { return <div className="loading-state" role="status"><span className="loading-line" />{label}</div> }
 function EmptyInline({ text }: { text: string }) { return <div className="empty-inline">{text}</div> }
-function EmptyState({ title, text }: { title: string; text: string }) { return <div className="empty-state"><PackageOpen size={21} /><strong>{title}</strong><span>{text}</span></div> }
-function ErrorBanner({ text }: { text: string }) { return <div className="error-banner" role="status"><span className="status-pill inactive"><i />Aviso</span>{text}</div> }
+export function EmptyState({ title, text }: { title: string; text: string }) { return <div className="empty-state"><PackageOpen size={21} /><strong>{title}</strong><span>{text}</span></div> }
+export function ErrorBanner({ text }: { text: string }) { return <div className="error-banner" role="status"><span className="status-pill inactive"><i />Aviso</span>{text}</div> }
 function Unavailable({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div className="unavailable-state"><span className="unavailable-icon">{icon}</span><div><strong>{title}</strong><p>{text}</p></div></div> }

@@ -21,7 +21,7 @@ install -Dm644 packaging/orionf.svg "$ROOT/usr/share/icons/hicolor/scalable/apps
 install -Dm644 packaging/orionf.service "$ROOT/usr/lib/systemd/system/orionf.service"
 install -Dm644 packaging/orionf.env "$ROOT/etc/orionf/orionf.env"
 install -d -m755 "$ROOT/var/lib/orionf"
-printf 'Estado de OriónF (reservado para futuras persistencias).\n' > "$ROOT/var/lib/orionf/README"
+printf 'Estado de Orión: marketplace y operaciones administrativas.\n' > "$ROOT/var/lib/orionf/README"
 
 install -Dm755 packaging/postinst "$ROOT/DEBIAN/postinst"
 install -Dm755 packaging/prerm "$ROOT/DEBIAN/prerm"
@@ -35,18 +35,19 @@ Version: $VERSION
 Section: utils
 Priority: optional
 Architecture: $ARCH
-Maintainer: OriónF <orionf@localhost>
+Maintainer: Orión <orionf@localhost>
 Installed-Size: $SIZE
 Depends: libc6
 Recommends: xdg-utils
-Description: Local Linux server monitor and administration UI
- OriónF gathers real system metrics from the local machine and offers
- confirmed administration of systemd services, processes and Docker
- through a web interface bound to 127.0.0.1.
+Description: Local Linux server administration console
+ Orión gathers real system metrics from the local machine and offers
+ confirmed administration of systemd services, processes, Docker, diagnostics and a
+ curated application marketplace through a web interface bound to
+ 127.0.0.1.
  .
  The background service runs unprivileged as the dedicated "orionf" user.
  Administrative actions require the operator's own authorisation
- (PolicyKit or Docker group permissions); OriónF never stores credentials.
+ (PolicyKit or Docker group permissions); Orión never stores credentials.
 EOF
 
 rm -f "$DEB"

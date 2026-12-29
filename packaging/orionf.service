@@ -1,5 +1,5 @@
 [Unit]
-Description=OriónF local server monitor and administration
+Description=Orión local server administration console
 After=network.target
 
 [Service]

@@ -56,6 +56,45 @@ export type ContainerDetails = {
   mounts: { type: string; destination: string; readWrite: boolean }[]
 }
 
+export type MarketPort = { host: number; container: number; protocol: string }
+export type MarketVolume = { name: string; path: string }
+export type MarketInstall = {
+  method: string; image: string; container: string
+  ports: MarketPort[]; volumes: MarketVolume[]; env: Record<string, string>; memory: string
+}
+export type MarketApp = {
+  schema: number; id: string; name: string; description: string; developer: string
+  license: string; repository: string; homepage: string; version: string; category: string
+  maintained: boolean; compatibility: string; requirements: string[]; verifiedOn: string
+  install: MarketInstall
+}
+export type MarketStatus = 'installed' | 'installing' | 'updating' | 'uninstalling' | 'failed' | ''
+export type MarketState = { status: MarketStatus; op?: string; version?: string; step?: string; error?: string; updatedAt?: string }
+export type MarketEntry = { app: MarketApp; state: MarketState; updateAvailable: boolean }
+export type MarketplaceOverview = { available: boolean; message?: string; apps: MarketEntry[] }
+export type MarketAction = 'install' | 'update' | 'uninstall'
+
+export type DiagnosticSeverity = 'confirmed' | 'warning' | 'suspicion'
+export type DiagnosticEvidence = { label: string; value: string; source: string }
+export type DiagnosticRecommendation = {
+  id?: string; label: string; steps: string[]; risks?: string[]; backup?: string; reversible: boolean; privileged: boolean
+}
+export type DiagnosticFinding = {
+  id: string; category: string; severity: DiagnosticSeverity; title: string; scope: string
+  evidence: DiagnosticEvidence[]; cause: string; confidence: string; consequences: string[]
+  recommendations: DiagnosticRecommendation[]; detail?: string; detectedAt: string
+}
+export type DiagnosticCheck = { category: string; status: 'ok' | 'findings' | 'unavailable' | 'skipped'; message?: string; tookMs: number }
+export type DiagnosticRun = { id: string; startedAt: string; finishedAt: string; tookMs: number; findings: DiagnosticFinding[]; checks: DiagnosticCheck[]; counts: Record<string, number> }
+export type RepairRecord = {
+  id: string; startedAt: string; finishedAt?: string; action: string; target: string
+  status: 'running' | 'completed' | 'failed'; message?: string; verified: boolean; confirmation: boolean
+}
+export type DiagnosticsOverview = {
+  running: boolean; lastRun?: DiagnosticRun; runs: DiagnosticRun[]; repairs: RepairRecord[]
+  categories: { id: string; label: string; status?: string }[]
+}
+
 async function get<T>(path: string): Promise<T> {
   const response = await fetch(path, { headers: { Accept: 'application/json' } })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -89,4 +128,12 @@ export const api = {
   images: () => get<Availability<DockerImageInfo>>('/api/v1/images'),
   pullImage: (image: string) => post<{ success: boolean }>('/api/v1/images/pull', { image, confirm: true }),
   removeImage: (id: string) => post<{ success: boolean }>(`/api/v1/images/${id}/actions`, { action: 'remove', confirm: true }),
+  marketplace: () => get<MarketplaceOverview>('/api/v1/marketplace'),
+  marketplaceAction: (id: string, action: MarketAction, purge = false) =>
+    post<{ started: boolean; op: string }>(`/api/v1/marketplace/${encodeURIComponent(id)}/actions`, { action, confirm: true, purge }),
+  diagnostics: () => get<DiagnosticsOverview>('/api/v1/diagnostics'),
+  diagnosticsHistory: () => get<{ items: DiagnosticRun[] }>('/api/v1/diagnostics/history'),
+  diagnosticsRun: () => post<{ started: boolean }>('/api/v1/diagnostics/run', { confirm: true }),
+  diagnosticsRepair: (action: string, target = '') =>
+    post<RepairRecord>('/api/v1/diagnostics/repairs', { action, target, confirm: true }),
 }

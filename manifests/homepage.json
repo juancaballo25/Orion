@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "homepage",
+  "name": "Homepage",
+  "description": "Tablero de inicio autoalojado para organizar enlaces y consultar el estado de tus servicios y equipos desde una sola página.",
+  "developer": "gethomepage",
+  "license": "AGPL-3.0",
+  "repository": "https://github.com/gethomepage/homepage",
+  "homepage": "https://gethomepage.dev",
+  "version": "2.11.0",
+  "category": "utilidades",
+  "maintained": true,
+  "compatibility": "Linux con Docker (amd64, arm64)",
+  "requirements": ["Docker 20.10 o posterior", "Puerto 3000 libre en el host"],
+  "verifiedOn": "2026-12-28",
+  "install": {
+    "method": "docker",
+    "image": "ghcr.io/gethomepage/homepage:v2.11.0",
+    "container": "orionf-homepage",
+    "ports": [{ "host": 3000, "container": 3000, "protocol": "tcp" }],
+    "volumes": [
+      { "name": "orionf-homepage-config", "path": "/app/config" },
+      { "name": "orionf-homepage-data", "path": "/app/data" }
+    ],
+    "env": {},
+    "memory": "512m"
+  }
+}

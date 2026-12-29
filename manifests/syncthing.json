@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "syncthing",
+  "name": "Syncthing",
+  "description": "Sincronización continua y cifrada de carpetas entre tus propios dispositivos, sin depender de servicios de terceros.",
+  "developer": "Syncthing contributors",
+  "license": "MPL-2.0",
+  "repository": "https://github.com/syncthing/syncthing",
+  "homepage": "https://syncthing.net",
+  "version": "2.2.0",
+  "category": "sincronizacion",
+  "maintained": true,
+  "compatibility": "Linux con Docker (amd64, arm64)",
+  "requirements": [
+    "Docker 20.10 o posterior",
+    "Puertos 8384 (interfaz), 22000/tcp y 21027/udp (descubrimiento y transferencia) libres en el host"
+  ],
+  "verifiedOn": "2026-12-28",
+  "install": {
+    "method": "docker",
+    "image": "syncthing/syncthing:2.2.0",
+    "container": "orionf-syncthing",
+    "ports": [
+      { "host": 8384, "container": 8384, "protocol": "tcp" },
+      { "host": 22000, "container": 22000, "protocol": "tcp" },
+      { "host": 22000, "container": 22000, "protocol": "udp" },
+      { "host": 21027, "container": 21027, "protocol": "udp" }
+    ],
+    "volumes": [{ "name": "orionf-syncthing-config", "path": "/var/syncthing" }],
+    "env": {},
+    "memory": "1g"
+  }
+}

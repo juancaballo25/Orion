@@ -1,6 +1,6 @@
-# OriónF
+# Orión
 
-OriónF es una aplicación local para supervisar y administrar un servidor Linux. El backend en Go sirve la interfaz React compilada y una API REST en `127.0.0.1`; no necesita cuentas ni servicios cloud. Las acciones administrativas (servicios, procesos, Docker) piden confirmación explícita, se registran en el backend y conservan los permisos del usuario: OriónF no guarda contraseñas ni ofrece shell root.
+Orión es una aplicación local para supervisar y administrar un servidor Linux. El backend en Go sirve la interfaz React compilada y una API REST en `127.0.0.1`; no necesita cuentas ni servicios cloud. Las acciones administrativas (servicios, procesos, Docker, Marketplace) piden confirmación explícita, se registran en el backend y conservan los permisos del usuario: Orión no guarda contraseñas ni ofrece shell root.
 
 ## Ejecutar la versión compilada
 
@@ -10,7 +10,7 @@ En este checkout, si ya existe `dist/orionf`:
 ./run.sh
 ```
 
-Abre [http://127.0.0.1:4173](http://127.0.0.1:4173). Para detener OriónF, pulsa `Ctrl+C` en la terminal.
+Abre [http://127.0.0.1:4173](http://127.0.0.1:4173). Para detener Orión, pulsa `Ctrl+C` en la terminal.
 
 ## Compilar en Debian 13
 
@@ -28,7 +28,19 @@ make build
 ./run.sh
 ```
 
-La primera compilación descarga las dependencias de frontend. Después, OriónF se ejecuta como un único binario y no necesita Node.js para funcionar.
+La primera compilación descarga las dependencias de frontend. Después, Orión se ejecuta como un único binario y no necesita Node.js para funcionar.
+
+## Diagnósticos y reparaciones
+
+Orión incluye un módulo de diagnóstico local que no depende de IA:
+
+- Ejecuta comprobaciones reales de CPU, memoria, almacenamiento, temperatura disponible, red, systemd, Docker, sistema y seguridad.
+- Clasifica hallazgos como confirmados, advertencias o sospechas, con evidencias, causa probable, alcance y recomendaciones.
+- Funciona sin Docker y sin sensores; muestra `no disponible` o `sin sensor` cuando una comprobación no puede ejecutarse.
+- Guarda las últimas ejecuciones y el historial de reparaciones en el directorio de estado de Orión.
+- Las reparaciones están separadas del diagnóstico y requieren confirmación explícita. Solo permite reiniciar unidades systemd válidas, iniciar contenedores Docker válidos e inspeccionar paquetes o contenedores.
+- El motor no acepta shell arbitrario, scripts externos, objetivos libres ni cambios sin autorización.
+- Las operaciones sensibles deben ejecutarse con los permisos controlados del usuario o mecanismos locales de autorización; la aplicación no se ejecuta como root.
 
 ## Desarrollo
 
@@ -51,8 +63,18 @@ Abre [http://127.0.0.1:5173](http://127.0.0.1:5173). El servidor Go escucha en `
 - Servicios consultados con `systemctl list-units`; iniciar, detener, reiniciar, habilitar o deshabilitar pide confirmación explícita y usa la autorización de PolicyKit de systemd cuando se requiera.
 - Procesos en vivo con búsqueda y ordenación; terminar con SIGTERM/SIGKILL mediante `pidfd` (evita la carrera de reutilización de PID), protegiendo PID 1, procesos críticos y procesos de otros usuarios.
 - Docker: motor, contenedores, imágenes, inspección (con secretos y variables de entorno redactados), logs limitados y acciones permitidas (start/stop/restart/pause/unpause/rm, pull/imagen rm) siempre con confirmación. Si Docker no está instalado, la interfaz lo indica sin inventar resultados.
+- Marketplace: catálogo curado de aplicaciones con ficha completa (desarrollador, licencia, repositorio, versión, compatibilidad, requisitos y estado de mantenimiento), búsqueda, filtros por categoría e estado, e instalación, actualización y desinstalación reales mediante Docker.
 
-OriónF no guarda contraseñas ni abre una shell root. Las acciones de servicios pasan por systemd/PolicyKit; el acceso a Docker conserva los permisos que ya tenga el usuario y la aplicación no expone comandos Docker arbitrarios.
+Orión no guarda contraseñas ni abre una shell root. Las acciones de servicios pasan por systemd/PolicyKit; el acceso a Docker conserva los permisos que ya tenga el usuario y la aplicación no expone comandos Docker arbitrarios.
+
+## Marketplace
+
+El catálogo vive en `manifests/*.json`, se incrusta en el binario y se valida al arrancar (esquema, identificador, categoría, URL https, imagen con versión fijada —nunca `latest`—, rangos de puerto, rutas de volumen absolutas y claves de entorno). Un manifiesto inválido impide arrancar en lugar de instalar algo inesperado.
+
+- **Estado**: se guarda en `$ORIONF_DATA_DIR/marketplace.json` o, si no existe, en `$XDG_STATE_HOME/orionf/marketplace.json` (por defecto `~/.local/state/orionf/`). Registra estado (`installing`/`installed`/`updating`/`uninstalling`/`failed`), versión instalada, paso en curso, error y un identificador de operación que permite a la interfaz reconsultar el progreso. Una operación interrumpida por un reinicio queda como fallo honesto, nunca como instalada.
+- **Adaptadores**: la capa `installerAdapter` aísla el método real. El único adaptador hoy es Docker (`marketplace_adapter.go`); los argumentos de `docker run` se construyen solo desde el manifiesto validado, sin shell y sin subcomandos arbitrarios.
+- **Datos**: al desinstalar los volúmenes se conservan por defecto; solo se eliminan si marcas explícitamente la opción de purga.
+- **Límites**: las operaciones requieren Docker disponible y la identidad del usuario actual (sin root ni shell). El catálogo es curado y sin publicación comunitaria.
 
 ## Paquete Debian (`.deb`)
 
@@ -71,7 +93,7 @@ El paquete instala:
 
 Desinstalar: `sudo apt remove orionf` (conserva estado y configuración) o `sudo apt purge orionf` (borra ambos). El usuario `orionf` solo se elimina en el purge.
 
-Limitación honesta del servicio empaquetado: al correr como usuario del sistema `orionf`, las *consultas* de systemd y Docker funcionan, pero las *acciones* requieren autorización propia (PolicyKit / grupo `docker`) que ese usuario no tiene por defecto. Para administración completa, ejecuta OriónF manualmente como tu usuario (`./run.sh`) o ajusta el servicio con `sudo systemctl edit orionf` y declara `User=` con tu usuario.
+Limitación honesta del servicio empaquetado: al correr como usuario del sistema `orionf`, las *consultas* de systemd y Docker funcionan, pero las *acciones* requieren autorización propia (PolicyKit / grupo `docker`) que ese usuario no tiene por defecto. Para administración completa, ejecuta Orión manualmente como tu usuario (`./run.sh`) o ajusta el servicio con `sudo systemctl edit orionf` y declara `User=` con tu usuario.
 
 ## Plataforma
 
@@ -80,4 +102,4 @@ Limitación honesta del servicio empaquetado: al correr como usuario del sistema
 
 ## Secciones
 
-Dashboard, Sistema, Servicios, Docker, Marketplace informativo, espacio de asistente aún no conectado y Ajustes con tema oscuro/claro. La preferencia de tema se guarda en el almacenamiento local del navegador.
+Dashboard, Sistema, Servicios, Docker, Marketplace, espacio de asistente aún no conectado y Ajustes con tema oscuro/claro. La preferencia de tema se guarda en el almacenamiento local del navegador.

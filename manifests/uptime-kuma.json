@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "uptime-kuma",
+  "name": "Uptime Kuma",
+  "description": "Panel autoalojado de monitorización que comprueba la disponibilidad de servicios por HTTP, TCP, DNS y otros protocolos, con alertas y estadísticas.",
+  "developer": "Louis Lam",
+  "license": "MIT",
+  "repository": "https://github.com/louislam/uptime-kuma",
+  "homepage": "https://uptime.kuma.pet",
+  "version": "2.5.13",
+  "category": "monitorizacion",
+  "maintained": true,
+  "compatibility": "Linux con Docker (amd64, arm64)",
+  "requirements": ["Docker 20.10 o posterior", "Puerto 3001 libre en el host"],
+  "verifiedOn": "2026-12-28",
+  "install": {
+    "method": "docker",
+    "image": "louislam/uptime-kuma:2.5.13",
+    "container": "orionf-uptime-kuma",
+    "ports": [{ "host": 3001, "container": 3001, "protocol": "tcp" }],
+    "volumes": [{ "name": "orionf-uptime-kuma-data", "path": "/app/data" }],
+    "env": {},
+    "memory": "512m"
+  }
+}

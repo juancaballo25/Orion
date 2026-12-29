@@ -47,6 +47,11 @@ func main() {
 	}
 	collector := &collector{}
 	processes := &processCollector{}
+	market, err := newMarketplace(marketplaceStatePath())
+	if err != nil {
+		log.Fatalf("marketplace no disponible: %v", err)
+	}
+	diagnosticsEngine := newDiagnostics(orionStateDir())
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /api/v1/metrics", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, collector.collect()) })
@@ -65,12 +70,18 @@ func main() {
 	mux.HandleFunc("GET /api/v1/images", imagesHandler)
 	mux.HandleFunc("POST /api/v1/images/pull", imagePullHandler)
 	mux.HandleFunc("POST /api/v1/images/{id}/actions", imageActionHandler)
+	mux.HandleFunc("GET /api/v1/marketplace", market.overviewHandler)
+	mux.HandleFunc("POST /api/v1/marketplace/{id}/actions", market.actionHandler)
+	mux.HandleFunc("GET /api/v1/diagnostics", diagnosticsEngine.overviewHandler)
+	mux.HandleFunc("GET /api/v1/diagnostics/history", diagnosticsEngine.historyHandler)
+	mux.HandleFunc("POST /api/v1/diagnostics/run", diagnosticsEngine.runHandler)
+	mux.HandleFunc("POST /api/v1/diagnostics/repairs", diagnosticsEngine.repairActionHandler)
 	mux.Handle("/", spaHandler())
 	server := &http.Server{
 		Addr: net.JoinHostPort("127.0.0.1", port), Handler: securityHeaders(mux),
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	log.Printf("OriónF disponible en http://%s", server.Addr)
+	log.Printf("Orión disponible en http://%s", server.Addr)
 	if slices.Contains(os.Args[1:], "--open") {
 		go func() {
 			time.Sleep(700 * time.Millisecond)
@@ -176,7 +187,7 @@ func sameOriginRequest(r *http.Request) bool {
 
 func serviceActionHandler(w http.ResponseWriter, r *http.Request) {
 	if !sameOriginRequest(r) {
-		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de OriónF")
+		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de Orión")
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -246,7 +257,7 @@ type processActionRequest struct {
 
 func processActionHandler(w http.ResponseWriter, r *http.Request) {
 	if !sameOriginRequest(r) {
-		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de OriónF")
+		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de Orión")
 		return
 	}
 	pid, ok := validProcessPID(r.PathValue("pid"))

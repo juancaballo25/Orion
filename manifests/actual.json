@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "actual",
+  "name": "Actual Budget",
+  "description": "Aplicación de finanzas personales autoalojada para presupuestar, registrar gastos y sincronizar datos entre dispositivos.",
+  "developer": "Actual Budget",
+  "license": "MIT",
+  "repository": "https://github.com/actualbudget/actual-server",
+  "homepage": "https://actualbudget.com",
+  "version": "25.12.0",
+  "category": "productividad",
+  "maintained": true,
+  "compatibility": "Linux con Docker (amd64, arm64)",
+  "requirements": ["Docker 20.10 o posterior", "Puerto 3002 libre en el host (la aplicación escucha en 3000 dentro del contenedor)"],
+  "verifiedOn": "2026-12-28",
+  "install": {
+    "method": "docker",
+    "image": "actualbudget/actual-server:25.12.0",
+    "container": "orionf-actual",
+    "ports": [{ "host": 3002, "container": 3000, "protocol": "tcp" }],
+    "volumes": [{ "name": "orionf-actual-data", "path": "/data" }],
+    "env": {},
+    "memory": "512m"
+  }
+}
