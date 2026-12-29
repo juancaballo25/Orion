@@ -10,10 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 type procStat struct {
@@ -242,43 +239,27 @@ func (c *processCollector) list() []processStats {
 }
 
 var (
-	errProcessNotFound = errors.New("process not found")
-	errProcessChanged  = errors.New("process identity changed")
-	errProcessCritical = errors.New("critical process is protected")
-	errProcessOwner    = errors.New("process belongs to another user")
+	errProcessNotFound              = errors.New("process not found")
+	errProcessChanged               = errors.New("process identity changed")
+	errProcessCritical              = errors.New("critical process is protected")
+	errProcessOwner                 = errors.New("process belongs to another user")
+	errProcessSignallingUnsupported = errors.New("process signalling is not supported on this system")
 )
 
-func signalProcess(pid int, startTicks uint64, signal unix.Signal) error {
-	if pid <= 1 || pid == os.Getpid() || startTicks == 0 {
-		return errProcessCritical
-	}
-	fd, err := unix.PidfdOpen(pid, 0)
-	if err != nil {
-		return err
-	}
-	defer unix.Close(fd)
-	stat, uid, _, _, err := readProcIdentity(pid)
-	if err != nil {
-		return errProcessNotFound
-	}
-	if stat.PID != pid || stat.StartTicks != startTicks {
-		return errProcessChanged
-	}
-	if criticalProcess(pid, uid, stat.Name, stat.State) {
-		return errProcessCritical
-	}
-	if uid != uint64(os.Getuid()) {
-		return errProcessOwner
-	}
-	return unix.PidfdSendSignal(fd, signal, nil, 0)
-}
+// signalNumber is a portable POSIX signal number used by the HTTP layer.
+type signalNumber int
 
-func validProcessSignal(signal string) (unix.Signal, bool) {
+const (
+	signalTerm signalNumber = 15 // SIGTERM
+	signalKill signalNumber = 9  // SIGKILL
+)
+
+func validProcessSignal(signal string) (signalNumber, bool) {
 	switch signal {
 	case "SIGTERM":
-		return unix.SIGTERM, true
+		return signalTerm, true
 	case "SIGKILL":
-		return unix.SIGKILL, true
+		return signalKill, true
 	default:
 		return 0, false
 	}
@@ -286,16 +267,16 @@ func validProcessSignal(signal string) (unix.Signal, bool) {
 
 func processSignalError(err error) (int, string, string) {
 	switch {
-	case errors.Is(err, errProcessNotFound), errors.Is(err, syscall.ESRCH):
+	case errors.Is(err, errProcessNotFound):
 		return 404, "PROCESS_NOT_FOUND", "El proceso ya no existe"
 	case errors.Is(err, errProcessChanged):
 		return 409, "PROCESS_CHANGED", "El PID ahora corresponde a otro proceso; actualiza la lista"
 	case errors.Is(err, errProcessCritical):
 		return 403, "PROCESS_PROTECTED", "OriónF protege este proceso crítico"
-	case errors.Is(err, errProcessOwner), errors.Is(err, syscall.EPERM):
+	case errors.Is(err, errProcessOwner):
 		return 403, "PRIVILEGE_REQUIRED", "El proceso pertenece a otro usuario y requiere privilegios especiales"
-	case errors.Is(err, unix.ENOSYS), errors.Is(err, unix.EOPNOTSUPP):
-		return 503, "PIDFD_UNAVAILABLE", "Este kernel no ofrece señales seguras mediante pidfd"
+	case errors.Is(err, errProcessSignallingUnsupported):
+		return 503, "SIGNALLING_UNSUPPORTED", "Este sistema no ofrece señales seguras a procesos desde OriónF"
 	default:
 		return 500, "SIGNAL_FAILED", "No se pudo enviar la señal"
 	}

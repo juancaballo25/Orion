@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -259,14 +258,9 @@ func readDisks() []diskStats {
 			continue
 		}
 		seen[fields[1]] = true
-		var stat syscall.Statfs_t
-		if syscall.Statfs(fields[1], &stat) != nil || stat.Blocks == 0 {
+		total, available, ok := diskUsage(fields[1])
+		if !ok {
 			continue
-		}
-		total := stat.Blocks * uint64(stat.Bsize)
-		available := stat.Bavail * uint64(stat.Bsize)
-		if available > total {
-			available = total
 		}
 		used := total - available
 		out = append(out, diskStats{Device: fields[0], Mountpoint: fields[1], Total: total, Used: used, Available: available, Percent: 100 * float64(used) / float64(total)})

@@ -1,0 +1,23 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  configure)
+    if ! getent passwd orionf >/dev/null 2>&1; then
+      useradd --system --home-dir /var/lib/orionf --create-home \
+        --shell /usr/sbin/nologin orionf >/dev/null 2>&1 || true
+    fi
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload >/dev/null 2>&1 || true
+      if systemctl enable orionf >/dev/null 2>&1; then
+        if ! systemctl restart orionf >/dev/null 2>&1; then
+          logger -t orionf "servicio no iniciado; ejecuta: systemctl status orionf"
+        fi
+      else
+        logger -t orionf "servicio no habilitado; ejecuta: systemctl enable orionf"
+      fi
+    fi
+    ;;
+esac
+
+exit 0

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -70,6 +71,14 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	log.Printf("OriónF disponible en http://%s", server.Addr)
+	if slices.Contains(os.Args[1:], "--open") {
+		go func() {
+			time.Sleep(700 * time.Millisecond)
+			if err := exec.Command("xdg-open", "http://"+server.Addr).Start(); err != nil {
+				log.Printf("no se pudo abrir el navegador: %v", err)
+			}
+		}()
+	}
 	log.Fatal(server.ListenAndServe())
 }
 

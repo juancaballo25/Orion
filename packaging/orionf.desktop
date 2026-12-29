@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OriónF
+GenericName=Server monitor
+Comment=Monitor y administración local de servidores Linux
+Exec=/usr/bin/orionf --open
+Icon=orionf
+Terminal=false
+Categories=System;Monitor;
+Keywords=servidor;monitor;systemd;docker;procesos;
+StartupNotify=false

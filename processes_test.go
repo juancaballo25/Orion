@@ -1,3 +1,5 @@
+//go:build linux
+
 package main
 
 import (
@@ -7,8 +9,6 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
-
-	"golang.org/x/sys/unix"
 )
 
 func TestParseProcStatHandlesParenthesesInProcessName(t *testing.T) {
@@ -63,10 +63,10 @@ func TestSignalProcessUsesPIDFDAndRejectsStaleIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := signalProcess(command.Process.Pid, stat.StartTicks+1, unix.SIGTERM); !errors.Is(err, errProcessChanged) {
+	if err := signalProcess(command.Process.Pid, stat.StartTicks+1, signalTerm); !errors.Is(err, errProcessChanged) {
 		t.Fatalf("stale identity error = %v, want errProcessChanged", err)
 	}
-	if err := signalProcess(command.Process.Pid, stat.StartTicks, unix.SIGTERM); err != nil {
+	if err := signalProcess(command.Process.Pid, stat.StartTicks, signalTerm); err != nil {
 		t.Fatal(err)
 	}
 	if err := command.Wait(); err == nil {
@@ -75,7 +75,7 @@ func TestSignalProcessUsesPIDFDAndRejectsStaleIdentity(t *testing.T) {
 }
 
 func TestSignalProcessProtectsPIDOne(t *testing.T) {
-	if err := signalProcess(1, 1, unix.SIGTERM); !errors.Is(err, errProcessCritical) {
+	if err := signalProcess(1, 1, signalTerm); !errors.Is(err, errProcessCritical) {
 		t.Fatalf("signalProcess(PID 1) error = %v, want errProcessCritical", err)
 	}
 }

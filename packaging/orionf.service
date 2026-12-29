@@ -1,0 +1,19 @@
+[Unit]
+Description=OriónF local server monitor and administration
+After=network.target
+
+[Service]
+Type=simple
+User=orionf
+Group=orionf
+ExecStart=/usr/bin/orionf
+EnvironmentFile=-/etc/orionf/orionf.env
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
