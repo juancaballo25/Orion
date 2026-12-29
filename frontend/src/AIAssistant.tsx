@@ -70,10 +70,10 @@ export function AIAssistantPage() {
         <div className="assistant-mark"><PlugZap size={22} /></div>
         <h2>Proveedor</h2>
         <p>{status?.message ?? 'Sin proveedor configurado.'}</p>
-        <label>OpenCode / endpoint compatible</label>
-        <input className="text-input" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="http://127.0.0.1:4096/v1" />
-        <label>Modelo opcional</label>
-        <input className="text-input" value={model} onChange={(event) => setModel(event.target.value)} placeholder="Dejar vacío para el predeterminado" />
+        <label htmlFor="ai-base-url">OpenCode / endpoint compatible</label>
+        <input id="ai-base-url" className="text-input" type="url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="http://127.0.0.1:4096/v1" autoComplete="off" spellCheck={false} />
+        <label htmlFor="ai-model">Modelo opcional</label>
+        <input id="ai-model" className="text-input" value={model} onChange={(event) => setModel(event.target.value)} placeholder="Dejar vacío para el predeterminado" autoComplete="off" spellCheck={false} />
         <div className="ai-config-actions">
           <button className="primary-button" onClick={() => void configure(true)} disabled={!baseUrl.trim()}><Plug size={16} />Conectar</button>
           <button className="secondary-button" onClick={() => void configure(false)}><X size={16} />Desconectar</button>
@@ -91,7 +91,7 @@ export function AIAssistantPage() {
         </div>
         {error && <div className="ai-error"><CircleAlert size={16} />{error}</div>}
         <div className="chat-composer">
-          <input value={message} disabled={processing} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send() } }} placeholder="Pregunta sobre el último diagnóstico…" aria-label="Mensaje al asistente" />
+          <input name="ai-message" value={message} maxLength={4000} disabled={processing} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send() } }} placeholder="Pregunta sobre el último diagnóstico…" aria-label="Mensaje al asistente" aria-invalid={error ? 'true' : 'false'} />
           {processing ? <button className="secondary-button" onClick={() => void cancel()}><Square size={15} />Cancelar</button> : <button className="primary-button" onClick={() => void send()} disabled={!message.trim()}><Send size={15} />Enviar</button>}
         </div>
       </section>

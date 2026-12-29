@@ -54,6 +54,10 @@ Orión incluye un puente opcional de lectura hacia un proveedor compatible con O
 - Toda respuesta se estructura como hechos, hipótesis y recomendaciones; los comandos son propuestas que nunca se ejecutan automáticamente.
 - Las operaciones siguen usando los módulos de control existentes, con confirmación, auditoría y verificación.
 
+## Diseño y accesibilidad
+
+La interfaz usa la paleta de Orión con fondo oscuro predeterminado y tema claro accesible, tipografías locales/fallback sin CDN y navegación adaptada a escritorio y móvil. Los controles de escritura mantienen confirmación y los estados de disponibilidad muestran claramente cuándo falta Docker, sensores o un proveedor de IA. Los botones y campos incluyen foco visible, etiquetas accesibles y objetivos táctiles compatibles con teclado y móvil.
+
 ## Desarrollo
 
 En dos terminales, inicia el backend y Vite:

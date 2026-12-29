@@ -110,6 +110,7 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Ir al contenido principal</a>
       <aside className="sidebar">
         <button className="brand" onClick={() => setPage('dashboard')} aria-label="Orión, ir al dashboard">
           <span className="brand-mark"><span /></span>
@@ -133,7 +134,7 @@ export function App() {
         </div>
       </aside>
 
-      <main className="main-area">
+      <main className="main-area" id="main-content" tabIndex={-1}>
         <header className="topbar">
           <div className="mobile-brand"><span className="brand-mark"><span /></span><strong>Orión</strong></div>
           <div className="breadcrumb"><span>Orión</span><ChevronRight size={14} aria-hidden="true" /><strong>{currentPage.label}</strong></div>
