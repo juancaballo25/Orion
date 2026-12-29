@@ -30,16 +30,6 @@ type serviceInfo struct {
 	Sub         string `json:"sub"`
 }
 
-type containerInfo struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Image  string `json:"image"`
-	Status string `json:"status"`
-	State  string `json:"state"`
-	CPU    string `json:"cpu"`
-	Memory string `json:"memory"`
-}
-
 type availability[T any] struct {
 	Available bool   `json:"available"`
 	Message   string `json:"message,omitempty"`
@@ -66,7 +56,14 @@ func main() {
 		writeJSON(w, availability[processStats]{Available: true, Items: processes.list()})
 	})
 	mux.HandleFunc("POST /api/v1/processes/{pid}/actions", processActionHandler)
+	mux.HandleFunc("GET /api/v1/docker", dockerOverviewHandler)
 	mux.HandleFunc("GET /api/v1/containers", containersHandler)
+	mux.HandleFunc("GET /api/v1/containers/{id}/details", containerDetailsHandler)
+	mux.HandleFunc("GET /api/v1/containers/{id}/logs", containerLogsHandler)
+	mux.HandleFunc("POST /api/v1/containers/{id}/actions", dockerActionHandler)
+	mux.HandleFunc("GET /api/v1/images", imagesHandler)
+	mux.HandleFunc("POST /api/v1/images/pull", imagePullHandler)
+	mux.HandleFunc("POST /api/v1/images/{id}/actions", imageActionHandler)
 	mux.Handle("/", spaHandler())
 	server := &http.Server{
 		Addr: net.JoinHostPort("127.0.0.1", port), Handler: securityHeaders(mux),
@@ -282,56 +279,6 @@ func processActionHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("process signal sent: pid=%d signal=%s", pid, input.Signal)
 	writeJSON(w, map[string]any{"success": true, "pid": pid, "signal": input.Signal})
-}
-
-func containersHandler(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-	defer cancel()
-	if _, err := exec.LookPath("docker"); err != nil {
-		writeJSON(w, availability[containerInfo]{Message: "Docker no está instalado", Items: []containerInfo{}})
-		return
-	}
-	output, err := exec.CommandContext(ctx, "docker", "ps", "--all", "--no-trunc", "--format={{json .}}").Output()
-	if err != nil {
-		writeJSON(w, availability[containerInfo]{Message: "Docker no está disponible para este usuario", Items: []containerInfo{}})
-		return
-	}
-	items := make([]containerInfo, 0)
-	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
-		if line == "" {
-			continue
-		}
-		var item struct {
-			ID     string `json:"ID"`
-			Names  string `json:"Names"`
-			Image  string `json:"Image"`
-			Status string `json:"Status"`
-			State  string `json:"State"`
-		}
-		if json.Unmarshal([]byte(line), &item) == nil {
-			items = append(items, containerInfo{ID: item.ID, Name: item.Names, Image: item.Image, Status: item.Status, State: item.State})
-		}
-	}
-	statsOutput, statsErr := exec.CommandContext(ctx, "docker", "stats", "--no-stream", "--format={{json .}}").Output()
-	if statsErr == nil {
-		for _, line := range strings.Split(strings.TrimSpace(string(statsOutput)), "\n") {
-			var stat struct {
-				Name   string `json:"Name"`
-				CPU    string `json:"CPUPerc"`
-				Memory string `json:"MemUsage"`
-			}
-			if json.Unmarshal([]byte(line), &stat) != nil {
-				continue
-			}
-			for i := range items {
-				if items[i].Name == stat.Name {
-					items[i].CPU = stat.CPU
-					items[i].Memory = stat.Memory
-				}
-			}
-		}
-	}
-	writeJSON(w, availability[containerInfo]{Available: true, Items: items})
 }
 
 func writeJSON(w http.ResponseWriter, value any) {

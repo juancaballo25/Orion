@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, Box, Check, ChevronRight, CircleAlert, CircleHelp,
   Cpu, Database, ExternalLink, HardDrive, House, Info, Layers3, MemoryStick,
-  Moon, Network, PackageOpen, Server, Settings, Sun, Thermometer, Timer, Workflow,
+  Moon, Network, PackageOpen, RefreshCw, Server, Settings, Sun, Thermometer, Timer, Workflow,
 } from 'lucide-react'
-import { api, type Availability, type ContainerInfo, type ProcessStats, type ServiceAction, type ServiceInfo, type Snapshot } from './api'
+import { api, type Availability, type ContainerDetails, type ContainerInfo, type DockerAction, type DockerImageInfo, type DockerOverview, type ProcessStats, type ServiceAction, type ServiceInfo, type Snapshot } from './api'
 
 type Page = 'dashboard' | 'system' | 'processes' | 'services' | 'docker' | 'marketplace' | 'assistant' | 'settings'
 
@@ -52,7 +52,8 @@ export function App() {
   const [history, setHistory] = useState<number[]>([])
   const [metricsError, setMetricsError] = useState(false)
   const [services, setServices] = useState<Availability<ServiceInfo> | null>(null)
-  const [containers, setContainers] = useState<Availability<ContainerInfo> | null>(null)
+  const [docker, setDocker] = useState<DockerOverview | null>(null)
+  const [images, setImages] = useState<Availability<DockerImageInfo> | null>(null)
   const [listError, setListError] = useState(false)
   const [query, setQuery] = useState('')
   const [theme, setTheme] = useState<'dark' | 'light'>(() => localStorage.getItem('orionf-theme') === 'light' ? 'light' : 'dark')
@@ -90,17 +91,25 @@ export function App() {
     }
     if (page === 'docker') {
       setListError(false)
-      void api.containers().then((data) => { if (active) setContainers(data) }).catch(() => { if (active) setListError(true) })
+      void Promise.all([api.dockerOverview(), api.images()])
+        .then(([overview, imageList]) => { if (active) { setDocker(overview); setImages(imageList) } })
+        .catch(() => { if (active) setListError(true) })
     }
     return () => { active = false }
   }, [page])
 
   const currentPage = navigation.find((item) => item.id === page)!
   const filteredServices = (services?.items ?? []).filter((service) => `${service.name} ${service.description}`.toLowerCase().includes(query.toLowerCase()))
-  const filteredContainers = (containers?.items ?? []).filter((container) => `${container.name} ${container.image} ${container.status}`.toLowerCase().includes(query.toLowerCase()))
+  const filteredContainers = (docker?.containers ?? []).filter((container) => `${container.name} ${container.image} ${container.status}`.toLowerCase().includes(query.toLowerCase()))
   const refreshServices = async () => {
     try { setServices(await api.services()); setListError(false) }
     catch { setListError(true) }
+  }
+  const refreshDocker = async () => {
+    try {
+      const [overview, imageList] = await Promise.all([api.dockerOverview(), api.images()])
+      setDocker(overview); setImages(imageList); setListError(false)
+    } catch { setListError(true) }
   }
 
   return (
@@ -147,7 +156,7 @@ export function App() {
           {page === 'system' && <SystemPage snapshot={snapshot} error={metricsError} />}
           {page === 'processes' && <ProcessesPage />}
           {page === 'services' && <ServicesPage data={services} error={listError} query={query} setQuery={setQuery} items={filteredServices} onRefresh={() => { void refreshServices() }} />}
-          {page === 'docker' && <DockerPage data={containers} error={listError} query={query} setQuery={setQuery} items={filteredContainers} />}
+          {page === 'docker' && <DockerPage overview={docker} images={images} error={listError} query={query} setQuery={setQuery} items={filteredContainers} onRefresh={() => { void refreshDocker() }} />}
           {page === 'marketplace' && <Marketplace />}
           {page === 'assistant' && <AssistantPage />}
           {page === 'settings' && <SettingsPage theme={theme} setTheme={setTheme} />}
@@ -407,11 +416,40 @@ const serviceActionHelp: Record<ServiceAction, string> = {
 }
 
 function ServiceActionDialog({ service, onClose, onRefresh }: { service: ServiceInfo; onClose: () => void; onRefresh: () => void }) {
+  return <ConfirmActionDialog
+    heading="Administrar servicio"
+    target={{ overline: 'Servicio seleccionado', label: service.name, detail: service.description }}
+    options={(Object.keys(serviceActionLabels) as ServiceAction[]).map((value) => ({ value, label: serviceActionLabels[value], help: serviceActionHelp[value] }))}
+    defaultOption="restart"
+    note="systemd solicitará autorización de PolicyKit si es necesaria. OriónF no solicita ni almacena contraseñas."
+    submitLabel={(value) => `Autorizar y ${serviceActionLabels[value as ServiceAction].toLowerCase()}`}
+    onConfirm={(value) => api.serviceAction(service.name, value as ServiceAction)}
+    successText={(value) => `${serviceActionLabels[value as ServiceAction]} completado mediante systemd.`}
+    onClose={onClose}
+    onRefresh={onRefresh}
+  />
+}
+
+type ConfirmOption = { value: string; label: string; help: string }
+
+function ConfirmActionDialog({ heading, target, options, defaultOption, note, submitLabel, onConfirm, successText, onClose, onRefresh }: {
+  heading: string
+  target: { overline: string; label: string; detail: string }
+  options: ConfirmOption[]
+  defaultOption: string
+  note: string
+  submitLabel: (value: string) => string
+  onConfirm: (value: string) => Promise<unknown>
+  successText: (value: string) => string
+  onClose: () => void
+  onRefresh: () => void
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const [action, setAction] = useState<ServiceAction>('restart')
+  const [action, setAction] = useState(defaultOption)
   const [confirmed, setConfirmed] = useState(false)
   const [working, setWorking] = useState(false)
   const [result, setResult] = useState<{ success: boolean; message: string } | null>(null)
+  const current = options.find((option) => option.value === action) ?? options[0]
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -425,8 +463,8 @@ function ServiceActionDialog({ service, onClose, onRefresh }: { service: Service
     setWorking(true)
     setResult(null)
     try {
-      await api.serviceAction(service.name, action)
-      setResult({ success: true, message: `${serviceActionLabels[action]} completado mediante systemd.` })
+      await onConfirm(current.value)
+      setResult({ success: true, message: successText(current.value) })
       onRefresh()
     } catch (error) {
       const message = error instanceof TypeError ? 'Se perdió la conexión. Actualiza el estado antes de repetir la acción, porque no se conoce el resultado.' : error instanceof Error ? error.message : 'No se pudo completar la operación.'
@@ -437,36 +475,209 @@ function ServiceActionDialog({ service, onClose, onRefresh }: { service: Service
     }
   }
 
-  return <dialog ref={dialogRef} className="action-dialog" aria-labelledby="service-action-title" onCancel={(event) => { event.preventDefault(); if (!working) onClose() }}>
+  return <dialog ref={dialogRef} className="action-dialog" aria-labelledby="confirm-action-title" onCancel={(event) => { event.preventDefault(); if (!working) onClose() }}>
     <form onSubmit={submit}>
-      <div className="dialog-header"><div><div className="eyebrow">Operación administrativa</div><h2 id="service-action-title">Administrar servicio</h2></div><button type="button" className="dialog-close" aria-label="Cerrar" disabled={working} onClick={onClose}>×</button></div>
-      <div className="target-service"><span>Servicio seleccionado</span><strong>{service.name}</strong><small>{service.description}</small></div>
-      <label className="action-select-label" htmlFor="service-action">Acción</label>
-      <select id="service-action" value={action} disabled={working || result?.success} onChange={(event) => { setAction(event.target.value as ServiceAction); setConfirmed(false); setResult(null) }}>
-        {(Object.keys(serviceActionLabels) as ServiceAction[]).map((item) => <option key={item} value={item}>{serviceActionLabels[item]}</option>)}
+      <div className="dialog-header"><div><div className="eyebrow">Operación administrativa</div><h2 id="confirm-action-title">{heading}</h2></div><button type="button" className="dialog-close" aria-label="Cerrar" disabled={working} onClick={onClose}>×</button></div>
+      <div className="target-service"><span>{target.overline}</span><strong>{target.label}</strong><small>{target.detail}</small></div>
+      <label className="action-select-label" htmlFor="confirm-action">Acción</label>
+      <select id="confirm-action" value={action} disabled={working || result?.success || options.length === 1} onChange={(event) => { setAction(event.target.value); setConfirmed(false); setResult(null) }}>
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
-      <p className="action-help">{serviceActionHelp[action]}</p>
-      <label className="confirm-action"><input type="checkbox" checked={confirmed} disabled={working || result?.success} onChange={(event) => setConfirmed(event.target.checked)} /><span>Confirmo <strong>{serviceActionLabels[action].toLowerCase()}</strong> el servicio <strong>{service.name}</strong></span></label>
-      <p className="polkit-note">systemd solicitará autorización de PolicyKit si es necesaria. OriónF no solicita ni almacena contraseñas.</p>
+      <p className="action-help">{current.help}</p>
+      <label className="confirm-action"><input type="checkbox" checked={confirmed} disabled={working || result?.success} onChange={(event) => setConfirmed(event.target.checked)} /><span>Confirmo <strong>{current.label.toLowerCase()}</strong> <strong>{target.label}</strong></span></label>
+      <p className="polkit-note">{note}</p>
       {result && <div className={`action-result ${result.success ? 'success' : 'failure'}`} role="status" aria-live="polite">{result.message}</div>}
-      <div className="dialog-actions"><button type="button" className="secondary-button" disabled={working} onClick={onClose}>Cerrar</button><button type="submit" className="primary-button" disabled={!confirmed || working || result?.success}>{working ? 'Esperando autorización…' : `Autorizar y ${serviceActionLabels[action].toLowerCase()}`}</button></div>
+      <div className="dialog-actions"><button type="button" className="secondary-button" disabled={working} onClick={onClose}>Cerrar</button><button type="submit" className="primary-button" disabled={!confirmed || working || result?.success}>{working ? 'Esperando confirmación del sistema…' : submitLabel(current.value)}</button></div>
     </form>
   </dialog>
 }
 
-function DockerPage({ data, error, query, setQuery, items }: { data: Availability<ContainerInfo> | null; error: boolean; query: string; setQuery: (value: string) => void; items: ContainerInfo[] }) {
+const dockerActionLabels: Record<DockerAction, string> = { start: 'Iniciar', stop: 'Detener', restart: 'Reiniciar', pause: 'Pausar', unpause: 'Reanudar', remove: 'Eliminar' }
+const dockerActionHelp: Record<DockerAction, string> = {
+  start: 'Inicia el contenedor ahora. No cambia su configuración de arranque.',
+  stop: 'Detiene el contenedor; sus aplicaciones dejarán de responder hasta que se inicie de nuevo.',
+  restart: 'Detiene y vuelve a iniciar el contenedor. Puede interrumpir conexiones activas.',
+  pause: 'Congela todos los procesos del contenedor hasta reanudarlo.',
+  unpause: 'Reanuda los procesos de un contenedor que estaba en pausa.',
+  remove: 'Elimina el contenedor. Los datos no guardados en volúmenes se perderán.',
+}
+
+function DockerPage({ overview, images, error, query, setQuery, items, onRefresh }: { overview: DockerOverview | null; images: Availability<DockerImageInfo> | null; error: boolean; query: string; setQuery: (value: string) => void; items: ContainerInfo[]; onRefresh: () => void }) {
+  const [detail, setDetail] = useState<ContainerInfo | null>(null)
+  const [managed, setManaged] = useState<ContainerInfo | null>(null)
+  const [imageTarget, setImageTarget] = useState<DockerImageInfo | null>(null)
+  const [pullOpen, setPullOpen] = useState(false)
+  const engine = overview?.available ? overview.engine : null
   return <>
-    <PageTitle eyebrow="Contenedores" title="Docker" description="Estado y recursos reportados por Docker" />
-    <section className="panel list-panel">
-      <div className="list-toolbar"><div><SectionHeading icon={<Layers3 size={17} />} title="Contenedores" /><span className="list-count">{data?.available ? `${items.length} contenedores` : 'Solo consulta · sin acciones'}</span></div><label className="search-field"><span className="sr-only">Buscar contenedores</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar contenedor…" /></label></div>
-      {error && <ErrorBanner text="No se pudo consultar la API local" />}
-      {!data && !error && <LoadingState label="Comprobando disponibilidad de Docker" />}
-      {data && !data.available && <Unavailable icon={<Box size={22} />} title="Docker no disponible" text={data.message ?? 'Docker no está instalado o no es accesible para este usuario.'} />}
-      {data?.available && items.length === 0 && <EmptyState title="No hay contenedores" text="No se encontraron contenedores para esta búsqueda." />}
-      {data?.available && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Contenedor</th><th>Estado</th><th>Imagen</th><th>CPU</th><th>Memoria</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><strong className="container-name">{item.name}</strong><span className="container-id">{item.id.slice(0, 12)}</span></td><td><StatusPill status={item.state} detail={item.status} /></td><td className="image-cell">{item.image}</td><td className="mono">{item.cpu || '—'}</td><td className="mono">{item.memory || '—'}</td></tr>)}</tbody></table></div>}
-    </section>
-    <div className="dashboard-note"><Info size={15} /><span>OriónF ejecuta consultas de lectura. No inicia, detiene ni modifica contenedores.</span></div>
+    <PageTitle eyebrow="Contenedores" title="Docker" description="Motor, contenedores e imágenes de este equipo">
+      <button className="secondary-button" onClick={onRefresh} disabled={error}><RefreshCw size={13} aria-hidden="true" /> Actualizar</button>
+    </PageTitle>
+    {error && <ErrorBanner text="No se pudo consultar la API local" />}
+    {!overview && !error && <LoadingState label="Comprobando disponibilidad de Docker" />}
+    {overview && !overview.available && <Unavailable icon={<Box size={22} />} title="Docker no disponible" text={overview.message ?? 'Docker no está instalado o no es accesible para este usuario.'} />}
+    {overview && engine && <>
+      <section className="panel engine-panel" aria-label="Información del motor Docker">
+        <div className="panel-heading"><div><span className="panel-kicker">Motor</span><h2>Docker {engine.version}</h2></div><span className="icon-chip blue"><Box size={17} /></span></div>
+        <InfoRows rows={[
+          ['Sistema operativo', engine.operatingSystem || '—'],
+          ['Arquitectura', engine.architecture || '—'],
+          ['Controlador de almacenamiento', engine.storageDriver || '—'],
+          ['Contenedores', `${engine.running} en ejecución · ${engine.paused} en pausa · ${engine.stopped} detenidos · ${engine.containers} en total`],
+          ['Imágenes', String(engine.images)],
+          ['Recursos del motor', `${engine.cpus} CPU · ${bytes(engine.memoryBytes)}`],
+        ]} />
+      </section>
+      <section className="panel list-panel docker-panel">
+        <div className="list-toolbar"><div><SectionHeading icon={<Layers3 size={17} />} title="Contenedores" /><span className="list-count">{items.length} de {overview.containers.length} · acciones con confirmación</span></div><label className="search-field"><span className="sr-only">Buscar contenedores</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar contenedor…" /></label></div>
+        {items.length === 0 && <EmptyState title="No hay contenedores" text="No se encontraron contenedores para esta búsqueda." />}
+        {items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Contenedor</th><th>Estado</th><th>Imagen</th><th>CPU</th><th>Memoria</th><th>Acciones</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}>
+          <td><strong className="container-name">{item.name}</strong><span className="container-id">{item.id.slice(0, 12)}</span></td>
+          <td><StatusPill status={item.state} detail={item.status} /></td>
+          <td className="image-cell" title={item.image}>{item.image}</td>
+          <td className="mono">{item.cpu || '—'}</td>
+          <td className="mono">{item.memory || '—'}</td>
+          <td><div className="row-actions"><button className="manage-button" onClick={() => setDetail(item)}>Detalles</button><button className="manage-button" onClick={() => setManaged(item)}>Administrar</button></div></td>
+        </tr>)}</tbody></table></div>}
+      </section>
+      <section className="panel list-panel docker-panel">
+        <div className="list-toolbar"><div><SectionHeading icon={<Database size={17} />} title="Imágenes" /><span className="list-count">{images?.available ? `${images.items.length} imágenes` : 'Imágenes locales'}</span></div><button className="manage-button" onClick={() => setPullOpen(true)}>Descargar imagen</button></div>
+        {images && !images.available && <div className="empty-inline">{images.message ?? 'No se pudieron consultar las imágenes.'}</div>}
+        {images?.available && images.items.length === 0 && <EmptyState title="No hay imágenes locales" text="Usa «Descargar imagen» para añadir una." />}
+        {images?.available && images.items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Imagen</th><th>Identificador</th><th>Tamaño</th><th>Creada</th><th>Acción</th></tr></thead><tbody>{images.items.map((image) => <tr key={image.id}>
+          <td><strong className="container-name">{image.repository}:{image.tag}</strong></td>
+          <td className="mono">{image.id.replace('sha256:', '').slice(0, 12)}</td>
+          <td className="mono">{image.size}</td>
+          <td className="muted-cell">{image.createdAt}</td>
+          <td><button className="manage-button" onClick={() => setImageTarget(image)}>Eliminar</button></td>
+        </tr>)}</tbody></table></div>}
+      </section>
+    </>}
+    <div className="dashboard-note"><Info size={15} /><span>OriónF solo ejecuta subcomandos Docker permitidos, siempre con confirmación explícita y registro en el backend. No ofrece shell ni acceso root.</span></div>
+    {detail && <ContainerDetailDialog container={detail} onClose={() => setDetail(null)} onRefresh={onRefresh} />}
+    {managed && <ConfirmActionDialog
+      heading="Administrar contenedor"
+      target={{ overline: 'Contenedor seleccionado', label: managed.name, detail: `${managed.image} · ${managed.id.slice(0, 12)}` }}
+      options={(Object.keys(dockerActionLabels) as DockerAction[]).map((value) => ({ value, label: dockerActionLabels[value], help: dockerActionHelp[value] }))}
+      defaultOption={managed.state === 'running' ? 'restart' : 'start'}
+      note="El usuario actual debe tener permiso para administrar Docker (por ejemplo, pertenecer al grupo docker). OriónF no pide contraseñas."
+      submitLabel={(value) => `${dockerActionLabels[value as DockerAction]}`}
+      onConfirm={(value) => api.dockerAction(managed.id, value as DockerAction)}
+      successText={(value) => `${dockerActionLabels[value as DockerAction]} enviado a Docker. Actualiza el estado para ver el resultado.`}
+      onClose={() => setManaged(null)} onRefresh={onRefresh} />}
+    {imageTarget && <ConfirmActionDialog
+      heading="Eliminar imagen"
+      target={{ overline: 'Imagen seleccionada', label: `${imageTarget.repository}:${imageTarget.tag}`, detail: imageTarget.id }}
+      options={[{ value: 'remove', label: 'Eliminar', help: 'Elimina la imagen local. Los contenedores que la usen deberán recrearse con otra imagen.' }]}
+      defaultOption="remove"
+      note="No se elimina ninguna imagen sin confirmación explícita."
+      submitLabel={() => 'Eliminar imagen'}
+      onConfirm={() => api.removeImage(imageTarget.id)}
+      successText={() => 'Imagen eliminada. Actualiza la lista para ver el resultado.'}
+      onClose={() => setImageTarget(null)} onRefresh={onRefresh} />}
+    {pullOpen && <ImagePullDialog onClose={() => setPullOpen(false)} onRefresh={onRefresh} />}
   </>
+}
+
+function ContainerDetailDialog({ container, onClose, onRefresh }: { container: ContainerInfo; onClose: () => void; onRefresh: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [details, setDetails] = useState<ContainerDetails | null>(null)
+  const [logs, setLogs] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [logsError, setLogsError] = useState('')
+  const [loadingLogs, setLoadingLogs] = useState(false)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.showModal()
+    return () => { if (dialog?.open) dialog.close() }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void api.containerDetails(container.id)
+      .then((data) => { if (active) setDetails(data) })
+      .catch(() => { if (active) setError('No se pudo inspeccionar el contenedor.') })
+    return () => { active = false }
+  }, [container.id])
+
+  const loadLogs = async () => {
+    setLoadingLogs(true); setLogsError('')
+    try { setLogs((await api.containerLogs(container.id)).logs) }
+    catch { setLogsError('No se pudieron leer los logs del contenedor.') }
+    finally { setLoadingLogs(false) }
+  }
+  useEffect(() => { void loadLogs() }, [container.id])
+
+  return <dialog ref={dialogRef} className="action-dialog detail-dialog" aria-labelledby="container-detail-title" onCancel={(event) => { event.preventDefault(); onClose() }}>
+    <div className="dialog-header"><div><div className="eyebrow">Contenedor</div><h2 id="container-detail-title">{container.name}</h2></div><button type="button" className="dialog-close" aria-label="Cerrar" onClick={onClose}>×</button></div>
+    <div className="target-service"><span>Imagen</span><strong>{container.image}</strong><small>{container.id}</small></div>
+    {error && <div className="action-result failure" role="status">{error}</div>}
+    {!details && !error && <LoadingState label="Inspeccionando contenedor" />}
+    {details && <>
+      <div className="process-detail-grid">
+        <div><span>Estado</span><strong>{details.state}</strong></div>
+        <div><span>Reinicio</span><strong>{details.restartPolicy}</strong></div>
+        <div><span>Creado</span><strong>{details.createdAt || '—'}</strong></div>
+        <div><span>Iniciado</span><strong>{details.startedAt || '—'}</strong></div>
+        <div><span>Código de salida</span><strong>{details.exitCode}</strong></div>
+        <div><span>Usuario</span><strong>{details.user || 'root (predeterminado)'}</strong></div>
+        <div><span>Directorio de trabajo</span><strong>{details.workingDir || '—'}</strong></div>
+        <div><span>Política de reinicio</span><strong>{details.restartPolicy}</strong></div>
+      </div>
+      <InfoRows rows={[
+        ['Comando', details.command.join(' ') || '—'],
+        ['Puntos de montaje', details.mounts.length ? details.mounts.map((mount) => `${mount.destination}${mount.readWrite ? ' (rw)' : ' (ro)'}`).join(', ') : '—'],
+        ['Puertos publicados', details.ports.length ? details.ports.join(', ') : 'Ninguno'],
+        ['Puertos expuestos', details.exposedPorts.length ? details.exposedPorts.join(', ') : 'Ninguno'],
+      ]} />
+      <div className="dialog-subheading"><h3>Variables de entorno (solo claves)</h3></div>
+      {details.environmentKeys.length ? <div className="network-interfaces">{details.environmentKeys.map((key) => <span key={key}>{key}</span>)}</div> : <div className="empty-inline">Sin variables definidas</div>}
+      <div className="dialog-subheading"><h3>Logs recientes</h3><button type="button" className="manage-button" onClick={() => { void loadLogs() }} disabled={loadingLogs}>{loadingLogs ? 'Cargando…' : 'Recargar'}</button></div>
+      {logsError && <div className="action-result failure" role="status">{logsError}</div>}
+      {logs !== null && !logsError && <pre className="logs-view" aria-label="Logs del contenedor">{logs || 'Sin salida registrada.'}</pre>}
+    </>}
+    <div className="dialog-actions"><button type="button" className="secondary-button" onClick={onClose}>Cerrar</button><button type="button" className="primary-button" onClick={() => { onRefresh(); onClose() }}>Actualizar lista</button></div>
+  </dialog>
+}
+
+function ImagePullDialog({ onClose, onRefresh }: { onClose: () => void; onRefresh: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [image, setImage] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [result, setResult] = useState<{ success: boolean; message: string } | null>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.showModal()
+    return () => { if (dialog?.open) dialog.close() }
+  }, [])
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!confirmed || working || result?.success) return
+    setWorking(true); setResult(null)
+    try {
+      await api.pullImage(image.trim())
+      setResult({ success: true, message: 'Imagen descargada. Actualiza la lista para verla.' })
+      onRefresh()
+    } catch (error) {
+      const message = error instanceof TypeError ? 'Se perdió la conexión con el backend. La descarga puede seguir en curso en Docker; comprueba la lista antes de repetirla.' : error instanceof Error ? error.message : 'No se pudo descargar la imagen.'
+      setResult({ success: false, message })
+    } finally { setWorking(false); setConfirmed(false) }
+  }
+
+  return <dialog ref={dialogRef} className="action-dialog" aria-labelledby="image-pull-title" onCancel={(event) => { event.preventDefault(); if (!working) onClose() }}>
+    <form onSubmit={submit}>
+      <div className="dialog-header"><div><div className="eyebrow">Docker Hub o registro</div><h2 id="image-pull-title">Descargar imagen</h2></div><button type="button" className="dialog-close" aria-label="Cerrar" disabled={working} onClick={onClose}>×</button></div>
+      <label className="action-select-label" htmlFor="pull-image">Referencia de imagen</label>
+      <input id="pull-image" className="text-input" value={image} disabled={working || result?.success} onChange={(event) => { setImage(event.target.value); setConfirmed(false); setResult(null) }} placeholder="nginx:latest" autoComplete="off" />
+      <p className="action-help">Ejemplos: nginx:latest · ghcr.io/proyecto/app:v1 · postgres:17. La descarga puede tardar según la red.</p>
+      <label className="confirm-action"><input type="checkbox" checked={confirmed} disabled={working || result?.success || image.trim() === ''} onChange={(event) => setConfirmed(event.target.checked)} /><span>Confirmo la descarga de <strong>{image.trim() || '…'}</strong></span></label>
+      {result && <div className={`action-result ${result.success ? 'success' : 'failure'}`} role="status" aria-live="polite">{result.message}</div>}
+      <div className="dialog-actions"><button type="button" className="secondary-button" disabled={working} onClick={onClose}>Cerrar</button><button type="submit" className="primary-button" disabled={!confirmed || working || result?.success || image.trim() === ''}>{working ? 'Descargando…' : 'Descargar'}</button></div>
+    </form>
+  </dialog>
 }
 
 function StatusPill({ status, detail }: { status: string; detail?: string }) {
