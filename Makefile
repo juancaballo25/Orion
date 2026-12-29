@@ -7,7 +7,7 @@ build:
 	go build -trimpath -o dist/orionf .
 
 deb: build
-	sh packaging/build-deb.sh
+	sh packaging/build-deb.sh 0.1.0-alpha.1
 
 backend-dev:
 	go run .

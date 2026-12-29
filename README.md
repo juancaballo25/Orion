@@ -1,5 +1,7 @@
 # Orión
 
+> **Estado: Alpha candidata.** Esta versión es un candidato técnico para pruebas locales; no está recomendada para producción ni para exposición fuera de `127.0.0.1`. Algunas funciones dependen del sistema operativo, permisos, Docker y un proveedor de IA compatible.
+
 Orión es una aplicación local para supervisar y administrar un servidor Linux. El backend en Go sirve la interfaz React compilada y una API REST en `127.0.0.1`; no necesita cuentas ni servicios cloud. Las acciones administrativas (servicios, procesos, Docker, Marketplace) piden confirmación explícita, se registran en el backend y conservan los permisos del usuario: Orión no guarda contraseñas ni ofrece shell root.
 
 ## Ejecutar la versión compilada
@@ -54,6 +56,16 @@ Orión incluye un puente opcional de lectura hacia un proveedor compatible con O
 - Toda respuesta se estructura como hechos, hipótesis y recomendaciones; los comandos son propuestas que nunca se ejecutan automáticamente.
 - Las operaciones siguen usando los módulos de control existentes, con confirmación, auditoría y verificación.
 
+## Limitaciones conocidas de Alpha
+
+- Debian 13 amd64 y el paquete `.deb` requieren prueba de instalación real en una VM limpia antes de publicar; la compilación y la inspección del archivo no sustituyen `dpkg -i`.
+- Docker no está instalado en el entorno de desarrollo. Las operaciones reales de Marketplace, Docker y diagnósticos Docker quedan pendientes de un entorno aislado.
+- OpenCode se integra como proveedor local compatible con `/models` y `/chat/completions`, pero no se ha validado una respuesta live de un servidor OpenCode compatible.
+- Windows solo compila; no hay ejecución Windows verificada.
+- El servicio systemd empaquetado corre como el usuario `orionf`; las operaciones privilegiadas requieren autorización del usuario o mecanismos locales configurados por el administrador.
+- Las reparaciones de diagnóstico no incluyen limpieza automática de archivos temporales ni cambios arbitrarios de red/DNS/paquetes.
+- La redacción de secretos es defensiva, pero no sustituye revisión humana ni secreto de un sistema de gestión de credenciales.
+
 ## Diseño y accesibilidad
 
 La interfaz usa la paleta de Orión con fondo oscuro predeterminado y tema claro accesible, tipografías locales/fallback sin CDN y navegación adaptada a escritorio y móvil. Los controles de escritura mantienen confirmación y los estados de disponibilidad muestran claramente cuándo falta Docker, sensores o un proveedor de IA. Los botones y campos incluyen foco visible, etiquetas accesibles y objetivos táctiles compatibles con teclado y móvil.
@@ -95,9 +107,15 @@ El catálogo vive en `manifests/*.json`, se incrusta en el binario y se valida a
 ## Paquete Debian (`.deb`)
 
 ```sh
-make deb          # compila frontend + backend y crea dist/orionf_0.1.0_amd64.deb
-sudo dpkg -i dist/orionf_0.1.0_amd64.deb
+make deb          # compila frontend + backend y crea dist/orionf_0.1.0-alpha.1_amd64.deb
+sudo dpkg -i dist/orionf_0.1.0-alpha.1_amd64.deb
 ```
+
+## Actualización y desinstalación
+
+- Actualizar: `sudo apt install ./dist/orionf_0.1.0-alpha.1_amd64.deb` conserva `/etc/orionf/orionf.env` y `/var/lib/orionf/`.
+- Desinstalar: `sudo apt remove orionf` conserva estado, configuración y datos de usuario.
+- Purga explícita: `sudo apt purge orionf` elimina `/var/lib/orionf/` y el usuario `orionf`; no se recomienda en datos útiles.
 
 El paquete instala:
 
@@ -113,7 +131,7 @@ Limitación honesta del servicio empaquetado: al correr como usuario del sistema
 
 ## Plataforma
 
-- **Linux (probado)**: Debian 13 amd64. Todas las funciones están probadas aquí.
+- **Linux verificado parcialmente**: el binario y las pruebas Go/frontend se ejecutan en el equipo Debian actual; la instalación real del `.deb` en Debian 13 limpio, Docker real y OpenCode live siguen pendientes.
 - **Windows (preparado, no probado)**: el código específico de Linux (pidfd, `statfs`, rutas `/proc`) vive tras archivos con build tags (`signal_*.go`, `diskusage_*.go`) y `GOOS=windows go build .` compila. **No hay ejecutador ni interfaz probados en Windows**: sin ese entorno no se afirma compatibilidad. En Windows, señales a procesos y discos quedan como "no disponibles".
 
 ## Secciones
