@@ -4,12 +4,16 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"log"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +60,7 @@ func main() {
 	mux.HandleFunc("GET /api/v1/metrics", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, collector.collect()) })
 	mux.HandleFunc("GET /api/v1/system", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, collector.collect()) })
 	mux.HandleFunc("GET /api/v1/services", servicesHandler)
+	mux.HandleFunc("POST /api/v1/services/{unit}/actions", serviceActionHandler)
 	mux.HandleFunc("GET /api/v1/containers", containersHandler)
 	mux.Handle("/", spaHandler())
 	server := &http.Server{
@@ -133,6 +138,93 @@ func servicesHandler(w http.ResponseWriter, r *http.Request) {
 		items = append(items, serviceInfo{Name: item.Unit, Description: item.Description, Load: item.Load, Active: item.Active, Sub: item.Sub})
 	}
 	writeJSON(w, availability[serviceInfo]{Available: true, Items: items})
+}
+
+type serviceActionRequest struct {
+	Action  string `json:"action"`
+	Confirm bool   `json:"confirm"`
+}
+
+var systemdServiceName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,246}\.service$`)
+
+func validServiceAction(action string) bool {
+	switch action {
+	case "start", "stop", "restart", "enable", "disable":
+		return true
+	default:
+		return false
+	}
+}
+
+func validSystemdServiceName(name string) bool { return systemdServiceName.MatchString(name) }
+
+func sameOriginRequest(r *http.Request) bool {
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	return err == nil && origin.Scheme == "http" && origin.Host == r.Host && origin.Path == "" && origin.RawQuery == "" && origin.Fragment == "" && origin.User == nil
+}
+
+func serviceActionHandler(w http.ResponseWriter, r *http.Request) {
+	if !sameOriginRequest(r) {
+		writeAPIError(w, http.StatusForbidden, "ORIGIN_REJECTED", "La solicitud debe proceder de la interfaz local de OriónF")
+		return
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		writeAPIError(w, http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Se requiere application/json")
+		return
+	}
+	unit := r.PathValue("unit")
+	if !validSystemdServiceName(unit) {
+		writeAPIError(w, http.StatusUnprocessableEntity, "INVALID_SERVICE", "Nombre de servicio systemd no válido")
+		return
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	var input serviceActionRequest
+	if err := decoder.Decode(&input); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", "Solicitud JSON no válida")
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		writeAPIError(w, http.StatusBadRequest, "INVALID_REQUEST", "La solicitud debe contener un único objeto JSON")
+		return
+	}
+	if !validServiceAction(input.Action) {
+		writeAPIError(w, http.StatusUnprocessableEntity, "INVALID_ACTION", "Acción de servicio no permitida")
+		return
+	}
+	if !input.Confirm {
+		writeAPIError(w, http.StatusUnprocessableEntity, "CONFIRMATION_REQUIRED", "Confirma la operación antes de continuar")
+		return
+	}
+	systemctl, err := exec.LookPath("systemctl")
+	if err != nil {
+		writeAPIError(w, http.StatusServiceUnavailable, "SYSTEMCTL_UNAVAILABLE", "systemctl no está disponible")
+		return
+	}
+
+	log.Printf("systemd operation requested: %s %s", input.Action, unit)
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	err = exec.CommandContext(ctx, systemctl, input.Action, unit).Run()
+	if err != nil {
+		log.Printf("systemd operation failed: %s %s", input.Action, unit)
+		if ctx.Err() != nil {
+			writeAPIError(w, http.StatusGatewayTimeout, "RESULT_UNKNOWN", "No se pudo confirmar el resultado. Actualiza el estado del servicio antes de repetir la acción")
+			return
+		}
+		writeAPIError(w, http.StatusBadGateway, "ACTION_FAILED", "Systemd rechazó la operación o no se pudo autorizar. Comprueba el estado antes de volver a intentarlo")
+		return
+	}
+	log.Printf("systemd operation completed: %s %s", input.Action, unit)
+	writeJSON(w, map[string]any{"success": true, "unit": unit, "action": input.Action})
+}
+
+func writeAPIError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": message}})
 }
 
 func containersHandler(w http.ResponseWriter, r *http.Request) {

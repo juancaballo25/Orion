@@ -48,10 +48,10 @@ Abre [http://127.0.0.1:5173](http://127.0.0.1:5173). El servidor Go escucha en `
 
 - CPU, memoria, tiempo encendido, interfaces y contadores de tráfico desde `/proc`.
 - Sistemas de archivos montados, temperatura cuando Linux expone un sensor y procesos con mayor uso de memoria.
-- Servicios mediante `systemctl list-units` y contenedores mediante consultas fijas de solo lectura a Docker.
-- Si systemd, Docker o un sensor no están disponibles para el usuario, la interfaz lo indica sin sustituirlo por datos simulados.
+- Servicios consultados con `systemctl list-units`; iniciar, detener, reiniciar, habilitar o deshabilitar pide confirmación explícita y usa la autorización de PolicyKit de systemd cuando se requiere.
+- Docker se consulta mediante comandos fijos de lectura. Si systemd, Docker o un sensor no están disponibles, la interfaz lo indica sin inventar resultados.
 
-OriónF no ofrece inicio, parada, instalación ni eliminación de servicios o contenedores. No pide privilegios de administrador. El acceso al daemon Docker, si existe en el sistema, conserva los permisos que ya tenga el usuario; la aplicación no expone comandos Docker arbitrarios.
+OriónF no guarda contraseñas ni abre una shell root. Las acciones de servicios pasan por systemd/PolicyKit; Docker sigue en modo de consulta en esta versión. El acceso al daemon Docker conserva los permisos que ya tenga el usuario y la aplicación no expone comandos Docker arbitrarios.
 
 ## Secciones
 

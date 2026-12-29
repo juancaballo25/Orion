@@ -23,6 +23,7 @@ export type Snapshot = {
 }
 export type Availability<T> = { available: boolean; message?: string; items: T[] }
 export type ServiceInfo = { name: string; description: string; load: string; active: string; sub: string }
+export type ServiceAction = 'start' | 'stop' | 'restart' | 'enable' | 'disable'
 export type ContainerInfo = { id: string; name: string; image: string; status: string; state: string; cpu: string; memory: string }
 
 async function get<T>(path: string): Promise<T> {
@@ -34,5 +35,15 @@ async function get<T>(path: string): Promise<T> {
 export const api = {
   metrics: () => get<Snapshot>('/api/v1/metrics'),
   services: () => get<Availability<ServiceInfo>>('/api/v1/services'),
+  serviceAction: async (unit: string, action: ServiceAction) => {
+    const response = await fetch(`/api/v1/services/${encodeURIComponent(unit)}/actions`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, confirm: true }),
+    })
+    const result = await response.json() as { error?: { message?: string }; success?: boolean }
+    if (!response.ok) throw new Error(result.error?.message ?? `HTTP ${response.status}`)
+    return result
+  },
   containers: () => get<Availability<ContainerInfo>>('/api/v1/containers'),
 }

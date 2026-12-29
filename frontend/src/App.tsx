@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, Box, Check, ChevronRight, CircleHelp,
   Cpu, Database, ExternalLink, HardDrive, House, Info, Layers3, MemoryStick,
   Moon, Network, PackageOpen, Server, Settings, Sun, Thermometer, Timer, Workflow,
 } from 'lucide-react'
-import { api, type Availability, type ContainerInfo, type ServiceInfo, type Snapshot } from './api'
+import { api, type Availability, type ContainerInfo, type ServiceAction, type ServiceInfo, type Snapshot } from './api'
 
 type Page = 'dashboard' | 'system' | 'services' | 'docker' | 'marketplace' | 'assistant' | 'settings'
 
@@ -97,6 +97,10 @@ export function App() {
   const currentPage = navigation.find((item) => item.id === page)!
   const filteredServices = (services?.items ?? []).filter((service) => `${service.name} ${service.description}`.toLowerCase().includes(query.toLowerCase()))
   const filteredContainers = (containers?.items ?? []).filter((container) => `${container.name} ${container.image} ${container.status}`.toLowerCase().includes(query.toLowerCase()))
+  const refreshServices = async () => {
+    try { setServices(await api.services()); setListError(false) }
+    catch { setListError(true) }
+  }
 
   return (
     <div className="app-shell">
@@ -140,7 +144,7 @@ export function App() {
         <div className="page-content">
           {page === 'dashboard' && <Dashboard snapshot={snapshot} history={history} error={metricsError} />}
           {page === 'system' && <SystemPage snapshot={snapshot} error={metricsError} />}
-          {page === 'services' && <ServicesPage data={services} error={listError} query={query} setQuery={setQuery} items={filteredServices} />}
+          {page === 'services' && <ServicesPage data={services} error={listError} query={query} setQuery={setQuery} items={filteredServices} onRefresh={() => { void refreshServices() }} />}
           {page === 'docker' && <DockerPage data={containers} error={listError} query={query} setQuery={setQuery} items={filteredContainers} />}
           {page === 'marketplace' && <Marketplace />}
           {page === 'assistant' && <AssistantPage />}
@@ -272,18 +276,77 @@ function InfoRows({ rows }: { rows: [string, string][] }) {
   return <dl className="info-rows">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'No disponible'}</dd></div>)}</dl>
 }
 
-function ServicesPage({ data, error, query, setQuery, items }: { data: Availability<ServiceInfo> | null; error: boolean; query: string; setQuery: (value: string) => void; items: ServiceInfo[] }) {
+function ServicesPage({ data, error, query, setQuery, items, onRefresh }: { data: Availability<ServiceInfo> | null; error: boolean; query: string; setQuery: (value: string) => void; items: ServiceInfo[]; onRefresh: () => void }) {
+  const [selected, setSelected] = useState<ServiceInfo | null>(null)
   return <>
-    <PageTitle eyebrow="systemd" title="Servicios" description="Consulta de unidades de servicio del sistema" />
+    <PageTitle eyebrow="systemd" title="Servicios" description="Consulta y administración de unidades del sistema" />
     <section className="panel list-panel">
-      <div className="list-toolbar"><div><SectionHeading icon={<Workflow size={17} />} title="Unidades de servicio" /><span className="list-count">{data?.available ? `${items.length} resultados` : 'Solo consulta · sin acciones'}</span></div><label className="search-field"><span className="sr-only">Buscar servicios</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar servicio…" /></label></div>
+      <div className="list-toolbar"><div><SectionHeading icon={<Workflow size={17} />} title="Unidades de servicio" /><span className="list-count">{data?.available ? `${items.length} resultados · acciones con autorización del sistema` : 'systemd'}</span></div><label className="search-field"><span className="sr-only">Buscar servicios</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar servicio…" /></label></div>
       {error && <ErrorBanner text="No se pudo consultar la API local" />}
       {!data && !error && <LoadingState label="Consultando systemd" />}
       {data && !data.available && <Unavailable icon={<Workflow size={22} />} title="systemd no disponible" text={data.message ?? 'No se pudo consultar el gestor de servicios en este entorno.'} />}
       {data?.available && items.length === 0 && <EmptyState title="No hay servicios que coincidan" text="Prueba con otro término de búsqueda." />}
-      {data?.available && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Servicio</th><th>Estado</th><th>Subestado</th><th>Descripción</th></tr></thead><tbody>{items.map((service) => <tr key={service.name}><td className="service-name">{service.name}</td><td><StatusPill status={service.active} /></td><td className="muted-cell">{service.sub || '—'}</td><td className="description-cell">{service.description || '—'}</td></tr>)}</tbody></table></div>}
+      {data?.available && items.length > 0 && <div className="table-scroll"><table><thead><tr><th>Servicio</th><th>Estado</th><th>Subestado</th><th>Descripción</th><th>Acción</th></tr></thead><tbody>{items.map((service) => <tr key={service.name}><td className="service-name">{service.name}</td><td><StatusPill status={service.active} /></td><td className="muted-cell">{service.sub || '—'}</td><td className="description-cell">{service.description || '—'}</td><td><button className="manage-button" disabled={!/^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,246}\.service$/.test(service.name)} onClick={() => setSelected(service)}>Administrar</button></td></tr>)}</tbody></table></div>}
     </section>
+    {selected && <ServiceActionDialog service={selected} onClose={() => setSelected(null)} onRefresh={onRefresh} />}
   </>
+}
+
+const serviceActionLabels: Record<ServiceAction, string> = { start: 'Iniciar', stop: 'Detener', restart: 'Reiniciar', enable: 'Habilitar al arrancar', disable: 'Deshabilitar al arrancar' }
+const serviceActionHelp: Record<ServiceAction, string> = {
+  start: 'Inicia el servicio ahora. No cambia su configuración de arranque.',
+  stop: 'Detiene el servicio ahora; las aplicaciones que dependen de él podrían verse afectadas.',
+  restart: 'Detiene y vuelve a iniciar el servicio. Puede interrumpir conexiones activas.',
+  enable: 'Configura el servicio para que systemd lo inicie durante el arranque.',
+  disable: 'Evita que systemd inicie automáticamente este servicio en el próximo arranque.',
+}
+
+function ServiceActionDialog({ service, onClose, onRefresh }: { service: ServiceInfo; onClose: () => void; onRefresh: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [action, setAction] = useState<ServiceAction>('restart')
+  const [confirmed, setConfirmed] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [result, setResult] = useState<{ success: boolean; message: string } | null>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.showModal()
+    return () => { if (dialog?.open) dialog.close() }
+  }, [])
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!confirmed || working || result?.success) return
+    setWorking(true)
+    setResult(null)
+    try {
+      await api.serviceAction(service.name, action)
+      setResult({ success: true, message: `${serviceActionLabels[action]} completado mediante systemd.` })
+      onRefresh()
+    } catch (error) {
+      const message = error instanceof TypeError ? 'Se perdió la conexión. Actualiza el estado antes de repetir la acción, porque no se conoce el resultado.' : error instanceof Error ? error.message : 'No se pudo completar la operación.'
+      setResult({ success: false, message })
+    } finally {
+      setWorking(false)
+      setConfirmed(false)
+    }
+  }
+
+  return <dialog ref={dialogRef} className="action-dialog" aria-labelledby="service-action-title" onCancel={(event) => { event.preventDefault(); if (!working) onClose() }}>
+    <form onSubmit={submit}>
+      <div className="dialog-header"><div><div className="eyebrow">Operación administrativa</div><h2 id="service-action-title">Administrar servicio</h2></div><button type="button" className="dialog-close" aria-label="Cerrar" disabled={working} onClick={onClose}>×</button></div>
+      <div className="target-service"><span>Servicio seleccionado</span><strong>{service.name}</strong><small>{service.description}</small></div>
+      <label className="action-select-label" htmlFor="service-action">Acción</label>
+      <select id="service-action" value={action} disabled={working || result?.success} onChange={(event) => { setAction(event.target.value as ServiceAction); setConfirmed(false); setResult(null) }}>
+        {(Object.keys(serviceActionLabels) as ServiceAction[]).map((item) => <option key={item} value={item}>{serviceActionLabels[item]}</option>)}
+      </select>
+      <p className="action-help">{serviceActionHelp[action]}</p>
+      <label className="confirm-action"><input type="checkbox" checked={confirmed} disabled={working || result?.success} onChange={(event) => setConfirmed(event.target.checked)} /><span>Confirmo <strong>{serviceActionLabels[action].toLowerCase()}</strong> el servicio <strong>{service.name}</strong></span></label>
+      <p className="polkit-note">systemd solicitará autorización de PolicyKit si es necesaria. OriónF no solicita ni almacena contraseñas.</p>
+      {result && <div className={`action-result ${result.success ? 'success' : 'failure'}`} role="status" aria-live="polite">{result.message}</div>}
+      <div className="dialog-actions"><button type="button" className="secondary-button" disabled={working} onClick={onClose}>Cerrar</button><button type="submit" className="primary-button" disabled={!confirmed || working || result?.success}>{working ? 'Esperando autorización…' : `Autorizar y ${serviceActionLabels[action].toLowerCase()}`}</button></div>
+    </form>
+  </dialog>
 }
 
 function DockerPage({ data, error, query, setQuery, items }: { data: Availability<ContainerInfo> | null; error: boolean; query: string; setQuery: (value: string) => void; items: ContainerInfo[] }) {
