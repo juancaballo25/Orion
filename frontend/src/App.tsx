@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Activity, ArrowDownToLine, ArrowUpFromLine, Box, Check, ChevronRight, CircleHelp,
+  Activity, ArrowDownToLine, ArrowUpFromLine, Box, Check, ChevronRight, CircleAlert, CircleHelp,
   Cpu, Database, ExternalLink, HardDrive, House, Info, Layers3, MemoryStick,
   Moon, Network, PackageOpen, Server, Settings, Sun, Thermometer, Timer, Workflow,
 } from 'lucide-react'
-import { api, type Availability, type ContainerInfo, type ServiceAction, type ServiceInfo, type Snapshot } from './api'
+import { api, type Availability, type ContainerInfo, type ProcessStats, type ServiceAction, type ServiceInfo, type Snapshot } from './api'
 
-type Page = 'dashboard' | 'system' | 'services' | 'docker' | 'marketplace' | 'assistant' | 'settings'
+type Page = 'dashboard' | 'system' | 'processes' | 'services' | 'docker' | 'marketplace' | 'assistant' | 'settings'
 
 const navigation: { id: Page; label: string; icon: typeof House }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: House },
   { id: 'system', label: 'Sistema', icon: Server },
+  { id: 'processes', label: 'Procesos', icon: Activity },
   { id: 'services', label: 'Servicios', icon: Workflow },
   { id: 'docker', label: 'Docker', icon: Box },
   { id: 'marketplace', label: 'Marketplace', icon: PackageOpen },
@@ -144,6 +145,7 @@ export function App() {
         <div className="page-content">
           {page === 'dashboard' && <Dashboard snapshot={snapshot} history={history} error={metricsError} />}
           {page === 'system' && <SystemPage snapshot={snapshot} error={metricsError} />}
+          {page === 'processes' && <ProcessesPage />}
           {page === 'services' && <ServicesPage data={services} error={listError} query={query} setQuery={setQuery} items={filteredServices} onRefresh={() => { void refreshServices() }} />}
           {page === 'docker' && <DockerPage data={containers} error={listError} query={query} setQuery={setQuery} items={filteredContainers} />}
           {page === 'marketplace' && <Marketplace />}
@@ -274,6 +276,109 @@ function SectionHeading({ icon, title, className = '' }: { icon: React.ReactNode
 }
 function InfoRows({ rows }: { rows: [string, string][] }) {
   return <dl className="info-rows">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'No disponible'}</dd></div>)}</dl>
+}
+
+function ProcessesPage() {
+  const [items, setItems] = useState<ProcessStats[]>([])
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<'cpu' | 'memory' | 'name'>('memory')
+  const [selected, setSelected] = useState<ProcessStats | null>(null)
+
+  useEffect(() => {
+    let active = true
+    const refresh = async () => {
+      try {
+        const data = await api.processes()
+        if (!active) return
+        if (data.available) { setItems(data.items); setError('') }
+        else setError(data.message ?? 'La lista de procesos no está disponible')
+      } catch {
+        if (active) setError('No se pudo consultar la lista local de procesos')
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 3000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [])
+
+  const visible = useMemo(() => {
+    const normalized = query.trim().toLocaleLowerCase()
+    return items.filter((process) => !normalized || `${process.name} ${process.pid} ${process.user}`.toLocaleLowerCase().includes(normalized)).sort((a, b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name) || a.pid - b.pid
+      return sort === 'cpu' ? b.cpuPercent - a.cpuPercent : b.memoryBytes - a.memoryBytes
+    })
+  }, [items, query, sort])
+
+  return <>
+    <PageTitle eyebrow="Procesos del sistema" title="Procesos" description="Uso de recursos y señales de terminación seguras" />
+    <section className="panel list-panel process-manager">
+      <div className="list-toolbar"><div><SectionHeading icon={<Activity size={17} />} title="Procesos en ejecución" /><span className="list-count">{items.length} procesos · actualización cada 3 s</span></div><div className="process-controls"><label className="search-field"><span className="sr-only">Buscar por PID, nombre o usuario</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar PID, nombre o usuario…" /></label><label className="sort-field"><span>Ordenar</span><select value={sort} onChange={(event) => setSort(event.target.value as 'cpu' | 'memory' | 'name')}><option value="memory">Memoria</option><option value="cpu">CPU</option><option value="name">Nombre</option></select></label></div></div>
+      {error && <ErrorBanner text={error} />}
+      {!items.length && !error && <LoadingState label="Leyendo procesos desde /proc" />}
+      {items.length > 0 && !visible.length && <EmptyState title="No hay coincidencias" text="Prueba con otro PID, nombre o usuario." />}
+      {visible.length > 0 && <div className="table-scroll"><table><thead><tr><th>Proceso</th><th>PID</th><th>Usuario</th><th>CPU</th><th>RAM</th><th>Estado</th><th>Tiempo activo</th><th>Acción</th></tr></thead><tbody>{visible.map((process) => <tr key={`${process.pid}-${process.startTicks}`}><td><span className="process-dot" />{process.name}{process.critical && <span className="critical-chip"><CircleAlert size={12} />Protegido</span>}</td><td className="mono">{process.pid}</td><td>{process.user}{process.requiresPrivileges && <span className="privilege-mark">Privilegiado</span>}</td><td className="mono">{process.cpuAvailable ? percent(process.cpuPercent) : 'Midiendo…'}</td><td><span className="mono">{bytes(process.memoryBytes)}</span><small className="table-secondary">{percent(process.memoryPercent)}</small></td><td><ProcessState state={process.state} /></td><td className="mono">{duration(process.runtimeSeconds)}</td><td><button className="manage-button" onClick={() => setSelected(process)}>Detalles</button></td></tr>)}</tbody></table></div>}
+    </section>
+    {selected && <ProcessDetailDialog process={selected} onClose={() => setSelected(null)} />}
+  </>
+}
+
+function ProcessState({ state }: { state: string }) {
+  const states: Record<string, string> = { R: 'En ejecución', S: 'Durmiendo', D: 'Espera no interrumpible', Z: 'Zombie', T: 'Detenido', t: 'Trazado', I: 'Inactivo', X: 'Finalizado' }
+  return <span className={`process-state state-${state}`}>{states[state] ?? `Estado ${state}`}</span>
+}
+
+function ProcessDetailDialog({ process, onClose }: { process: ProcessStats; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const [signal, setSignal] = useState<'SIGTERM' | 'SIGKILL'>('SIGTERM')
+  const [confirmed, setConfirmed] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [result, setResult] = useState<{ success: boolean; message: string } | null>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.showModal()
+    return () => { if (dialog?.open) dialog.close() }
+  }, [])
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!confirmed || working || result?.success || !process.canTerminate) return
+    setWorking(true)
+    setResult(null)
+    try {
+      await api.signalProcess(process.pid, process.startTicks, signal)
+      setResult({ success: true, message: `${signal} enviado al proceso ${process.pid}. Actualizando su estado.` })
+    } catch (error) {
+      const message = error instanceof TypeError ? 'Se perdió la conexión. Actualiza la lista antes de repetir la señal.' : error instanceof Error ? error.message : 'No se pudo enviar la señal.'
+      setResult({ success: false, message })
+    } finally {
+      setWorking(false)
+      setConfirmed(false)
+    }
+  }
+
+  return <dialog ref={dialogRef} className="action-dialog process-dialog" aria-labelledby="process-detail-title" onCancel={(event) => { event.preventDefault(); if (!working) onClose() }}>
+    <form onSubmit={submit}>
+      <div className="dialog-header"><div><div className="eyebrow">Detalle del proceso · PID {process.pid}</div><h2 id="process-detail-title">{process.name}</h2></div><button type="button" className="dialog-close" aria-label="Cerrar" disabled={working} onClick={onClose}>×</button></div>
+      <div className="process-detail-grid">
+        <div><span>Usuario</span><strong>{process.user}</strong></div><div><span>Estado</span><strong><ProcessState state={process.state} /></strong></div>
+        <div><span>CPU</span><strong>{process.cpuAvailable ? percent(process.cpuPercent) : 'Midiendo…'}</strong></div><div><span>RAM</span><strong>{bytes(process.memoryBytes)} · {percent(process.memoryPercent)}</strong></div>
+        <div><span>Tiempo de ejecución</span><strong>{duration(process.runtimeSeconds)}</strong></div><div><span>Hilos</span><strong>{process.threads}</strong></div>
+      </div>
+      {process.critical && <div className="process-warning"><CircleAlert size={16} /><span>Proceso crítico protegido. OriónF no permite enviarle señales.</span></div>}
+      {!process.critical && process.requiresPrivileges && <div className="process-warning"><CircleAlert size={16} /><span>Es propiedad de otro usuario. Requiere privilegios especiales; OriónF no eleva permisos de procesos.</span></div>}
+      {process.canTerminate && <>
+        <label className="action-select-label" htmlFor="process-signal">Señal</label>
+        <select id="process-signal" value={signal} disabled={working || result?.success} onChange={(event) => { setSignal(event.target.value as 'SIGTERM' | 'SIGKILL'); setConfirmed(false); setResult(null) }}><option value="SIGTERM">SIGTERM · solicitar cierre limpio</option><option value="SIGKILL">SIGKILL · forzar terminación inmediata</option></select>
+        <p className={`action-help ${signal === 'SIGKILL' ? 'danger-copy' : ''}`}>{signal === 'SIGKILL' ? 'SIGKILL no permite guardar datos ni ejecutar limpieza. Esta señal no se puede interceptar.' : 'SIGTERM permite al proceso cerrar conexiones y guardar estado antes de salir.'}</p>
+        <label className="confirm-action"><input type="checkbox" checked={confirmed} disabled={working || result?.success} onChange={(event) => setConfirmed(event.target.checked)} /><span>Confirmo enviar <strong>{signal}</strong> a <strong>{process.name} (PID {process.pid})</strong></span></label>
+        {result && <div className={`action-result ${result.success ? 'success' : 'failure'}`} role="status" aria-live="polite">{result.message}</div>}
+        <div className="dialog-actions"><button type="button" className="secondary-button" disabled={working} onClick={onClose}>Cerrar</button><button type="submit" className={`primary-button ${signal === 'SIGKILL' ? 'destructive-button' : ''}`} disabled={!confirmed || working || result?.success}>{working ? 'Enviando señal…' : `Enviar ${signal}`}</button></div>
+      </>}
+      {!process.canTerminate && <div className="dialog-actions"><button type="button" className="secondary-button" onClick={onClose}>Cerrar</button></div>}
+    </form>
+  </dialog>
 }
 
 function ServicesPage({ data, error, query, setQuery, items, onRefresh }: { data: Availability<ServiceInfo> | null; error: boolean; query: string; setQuery: (value: string) => void; items: ServiceInfo[]; onRefresh: () => void }) {

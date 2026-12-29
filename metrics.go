@@ -41,9 +41,21 @@ type networkStats struct {
 }
 
 type processStats struct {
-	PID         int    `json:"pid"`
-	Name        string `json:"name"`
-	MemoryBytes uint64 `json:"memoryBytes"`
+	PID                int     `json:"pid"`
+	Name               string  `json:"name"`
+	User               string  `json:"user"`
+	MemoryBytes        uint64  `json:"memoryBytes"`
+	MemoryPercent      float64 `json:"memoryPercent"`
+	CPUPercent         float64 `json:"cpuPercent"`
+	CPUAvailable       bool    `json:"cpuAvailable"`
+	RuntimeSeconds     uint64  `json:"runtimeSeconds"`
+	State              string  `json:"state"`
+	Threads            int     `json:"threads"`
+	StartTicks         uint64  `json:"startTicks"`
+	RequiresPrivileges bool    `json:"requiresPrivileges"`
+	Critical           bool    `json:"critical"`
+	CanTerminate       bool    `json:"canTerminate"`
+	cpuTicks           uint64
 }
 
 type snapshot struct {
@@ -334,41 +346,4 @@ func readProcessor() string {
 		}
 	}
 	return fmt.Sprintf("%d núcleos", runtime.NumCPU())
-}
-
-func readProcesses(limit int) []processStats {
-	entries, err := os.ReadDir("/proc")
-	if err != nil {
-		return nil
-	}
-	var out []processStats
-	for _, entry := range entries {
-		pid, err := strconv.Atoi(entry.Name())
-		if err != nil || !entry.IsDir() {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "status"))
-		if err != nil {
-			continue
-		}
-		item := processStats{PID: pid}
-		for _, line := range strings.Split(string(data), "\n") {
-			if strings.HasPrefix(line, "Name:") {
-				item.Name = strings.TrimSpace(strings.TrimPrefix(line, "Name:"))
-			}
-			if strings.HasPrefix(line, "VmRSS:") {
-				fields := strings.Fields(line)
-				if len(fields) > 1 {
-					kb, _ := strconv.ParseUint(fields[1], 10, 64)
-					item.MemoryBytes = kb * 1024
-				}
-			}
-		}
-		out = append(out, item)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].MemoryBytes > out[j].MemoryBytes })
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out
 }

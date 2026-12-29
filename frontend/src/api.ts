@@ -1,7 +1,22 @@
 export type MemoryStats = { totalBytes: number; usedBytes: number; availableBytes: number }
 export type DiskStats = { device: string; mountpoint: string; totalBytes: number; usedBytes: number; availableBytes: number; percent: number }
 export type NetworkStats = { name: string; rxBytes: number; txBytes: number; rxPerSecond: number; txPerSecond: number }
-export type ProcessStats = { pid: number; name: string; memoryBytes: number }
+export type ProcessStats = {
+  pid: number
+  name: string
+  user: string
+  memoryBytes: number
+  memoryPercent: number
+  cpuPercent: number
+  cpuAvailable: boolean
+  runtimeSeconds: number
+  state: string
+  threads: number
+  startTicks: number
+  requiresPrivileges: boolean
+  critical: boolean
+  canTerminate: boolean
+}
 export type Snapshot = {
   generatedAt: string
   hostname: string
@@ -34,6 +49,17 @@ async function get<T>(path: string): Promise<T> {
 
 export const api = {
   metrics: () => get<Snapshot>('/api/v1/metrics'),
+  processes: () => get<Availability<ProcessStats>>('/api/v1/processes'),
+  signalProcess: async (pid: number, startTicks: number, signal: 'SIGTERM' | 'SIGKILL') => {
+    const response = await fetch(`/api/v1/processes/${pid}/actions`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signal, startTicks, confirm: true }),
+    })
+    const result = await response.json() as { error?: { message?: string }; success?: boolean }
+    if (!response.ok) throw new Error(result.error?.message ?? `HTTP ${response.status}`)
+    return result
+  },
   services: () => get<Availability<ServiceInfo>>('/api/v1/services'),
   serviceAction: async (unit: string, action: ServiceAction) => {
     const response = await fetch(`/api/v1/services/${encodeURIComponent(unit)}/actions`, {
