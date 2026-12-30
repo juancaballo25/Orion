@@ -8,6 +8,7 @@ import { Marketplace } from './Marketplace'
 import { Diagnostics } from './Diagnostics'
 import { AIAssistantPage } from './AIAssistant'
 import { api, type Availability, type ContainerDetails, type ContainerInfo, type DockerAction, type DockerImageInfo, type DockerOverview, type ProcessStats, type ServiceAction, type ServiceInfo, type Snapshot } from './api'
+import { Button, Card, MetricChart, Navigation, StatusChip } from './DashboardUI'
 
 type Page = 'dashboard' | 'system' | 'processes' | 'services' | 'docker' | 'marketplace' | 'diagnostics' | 'assistant' | 'settings'
 
@@ -109,7 +110,7 @@ export function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${page === 'dashboard' ? 'dashboard-shell' : ''}`}>
       <a className="skip-link" href="#main-content">Ir al contenido principal</a>
       <aside className="sidebar">
         <button className="brand" onClick={() => setPage('dashboard')} aria-label="Orión, ir al dashboard">
@@ -117,14 +118,14 @@ export function App() {
           <span className="brand-copy"><strong>Orión</strong><small>Consola local</small></span>
         </button>
         <div className="nav-caption">Supervisión</div>
-        <nav className="navigation" aria-label="Navegación principal">
+        <Navigation className="navigation" label="Navegación principal">
           {navigation.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`nav-item ${page === id ? 'selected' : ''}`} onClick={() => { setPage(id); setQuery('') }} aria-current={page === id ? 'page' : undefined}>
+            <Button key={id} className={`nav-item ${page === id ? 'selected' : ''}`} onClick={() => { setPage(id); setQuery('') }} aria-current={page === id ? 'page' : undefined}>
               <Icon size={18} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
               {page === id && <ChevronRight className="nav-chevron" size={15} aria-hidden="true" />}
-            </button>
+            </Button>
           ))}
-        </nav>
+        </Navigation>
         <div className="sidebar-bottom">
           <div className="connection-card">
             <span className={`connection-dot ${snapshot && !metricsError ? 'is-live' : ''}`} />
@@ -145,9 +146,9 @@ export function App() {
             <span className="updated-label">{lastUpdated ? `Actualizado ${lastUpdated}` : 'Esperando métricas'}</span>
           </div>
         </header>
-        <div className="mobile-nav" aria-label="Navegación">
-          {navigation.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setPage(id); setQuery('') }} className={page === id ? 'selected' : ''} aria-current={page === id ? 'page' : undefined}><Icon size={17} aria-hidden="true" /><span>{label}</span></button>)}
-        </div>
+        <Navigation className="mobile-nav" label="Navegación">
+          {navigation.map(({ id, label, icon: Icon }) => <Button key={id} onClick={() => { setPage(id); setQuery('') }} className={page === id ? 'selected' : ''} aria-current={page === id ? 'page' : undefined}><Icon size={17} aria-hidden="true" /><span>{label}</span></Button>)}
+        </Navigation>
         <div className="page-content">
           {page === 'dashboard' && <Dashboard snapshot={snapshot} history={history} error={metricsError} />}
           {page === 'system' && <SystemPage snapshot={snapshot} error={metricsError} />}
@@ -175,18 +176,18 @@ function Dashboard({ snapshot, history, error }: { snapshot: Snapshot | null; hi
   if (!snapshot && !error) return <LoadingState label="Recopilando métricas del sistema" />
   return <>
     <PageTitle eyebrow="Vista general" title="Estado del servidor" description={snapshot ? `${snapshot.hostname} · ${snapshot.distribution}` : 'No se puede conectar con el agente local'}>
-      <span className={`live-badge ${snapshot && !error ? '' : 'muted'}`}><span className="status-indicator is-live" />{snapshot && !error ? 'Monitorización activa' : 'Sin conexión'}</span>
+      <StatusChip active={Boolean(snapshot && !error)}>{snapshot && !error ? 'Monitorización activa' : 'Sin conexión'}</StatusChip>
     </PageTitle>
     {error && <ErrorBanner text="Se perdió la conexión con el backend. Reintentando automáticamente…" />}
     {snapshot && <>
       <section className="dashboard-grid" aria-label="Métricas principales">
-        <article className="panel cpu-panel">
+        <Card className="cpu-panel">
           <div className="panel-heading"><div><span className="panel-kicker">Procesador</span><h2>Uso de CPU</h2></div><span className="icon-chip blue"><Cpu size={17} /></span></div>
           <div className="cpu-summary"><strong>{snapshot.cpuAvailable ? percent(snapshot.cpuPercent) : 'Midiendo…'}</strong><span>{snapshot.cores} núcleos lógicos</span></div>
           <MetricChart values={history} />
           <div className="chart-footer"><span><i className="legend-dot blue-dot" />Uso total</span><span>Últimas muestras · 3 s</span></div>
-        </article>
-        <article className="panel host-panel">
+        </Card>
+        <Card className="host-panel">
           <div className="panel-heading"><div><span className="panel-kicker">Sistema</span><h2>Equipo supervisado</h2></div><span className="icon-chip green"><Server size={17} /></span></div>
           <div className="host-name">{snapshot.hostname}</div>
           <div className="host-os">{snapshot.distribution}</div>
@@ -194,23 +195,23 @@ function Dashboard({ snapshot, history, error }: { snapshot: Snapshot | null; hi
           <div className="host-meta"><span><Timer size={15} />Tiempo encendido</span><strong>{duration(snapshot.uptimeSeconds)}</strong></div>
           <div className="host-meta"><span><Thermometer size={15} />Temperatura</span><strong>{snapshot.temperatureC === null ? 'No disponible' : `${number.format(snapshot.temperatureC)} °C`}</strong></div>
           <div className="host-foot"><span className="status-indicator is-live" />Lectura local en tiempo real</div>
-        </article>
+        </Card>
         <MetricPanel icon={<MemoryStick size={17} />} label="Memoria" value={snapshot.memoryAvailable ? bytes(snapshot.memory.usedBytes) : 'No disponible'} detail={snapshot.memoryAvailable ? `de ${bytes(snapshot.memory.totalBytes)}` : 'No se pudo leer /proc/meminfo'} percentValue={snapshot.memoryAvailable && snapshot.memory.totalBytes ? 100 * snapshot.memory.usedBytes / snapshot.memory.totalBytes : 0} color="blue" />
         <MetricPanel icon={<HardDrive size={17} />} label="Almacenamiento" value={rootDisk ? bytes(rootDisk.usedBytes) : 'No disponible'} detail={rootDisk ? `libres ${bytes(rootDisk.availableBytes)} · ${rootDisk.mountpoint}` : 'No se detectaron discos'} percentValue={rootDisk?.percent ?? 0} color="amber" />
-        <article className="panel network-panel">
+        <Card className="network-panel">
           <div className="panel-heading"><div><span className="panel-kicker">Tráfico de interfaces</span><h2>Actividad de red</h2></div><span className="icon-chip green"><Network size={17} /></span></div>
           {snapshot.networks.length ? <>
             <div className="network-total"><div><ArrowDownToLine size={16} /><span>Entrada</span><strong>{snapshot.networkRatesAvailable ? rate(totalRX) : 'Midiendo…'}</strong></div><div><ArrowUpFromLine size={16} /><span>Salida</span><strong>{snapshot.networkRatesAvailable ? rate(totalTX) : 'Midiendo…'}</strong></div></div>
             <div className="network-interfaces">{snapshot.networks.map((net) => <span key={net.name}>{net.name}</span>)}</div>
           </> : <EmptyInline text="No hay interfaces de red disponibles" />}
-        </article>
-        <article className="panel quick-panel">
+        </Card>
+        <Card className="quick-panel">
           <div className="panel-heading"><div><span className="panel-kicker">Lecturas del sistema</span><h2>Resumen</h2></div><span className="icon-chip"><Activity size={17} /></span></div>
           <div className="quick-row"><span>Procesos visibles</span><strong>{snapshot.processes.length}</strong></div>
           <div className="quick-row"><span>Interfaces activas</span><strong>{snapshot.networks.length}</strong></div>
           <div className="quick-row"><span>Discos montados</span><strong>{snapshot.disks.length}</strong></div>
           <div className="quick-link" aria-hidden="true">Datos leídos desde el sistema operativo</div>
-        </article>
+        </Card>
       </section>
       <div className="dashboard-note"><Info size={15} /><span>Las métricas salen del sistema local. Toda acción administrativa pide confirmación explícita y queda registrada en el backend.</span></div>
     </>}
@@ -218,31 +219,12 @@ function Dashboard({ snapshot, history, error }: { snapshot: Snapshot | null; hi
 }
 
 function MetricPanel({ icon, label, value, detail, percentValue, color }: { icon: React.ReactNode; label: string; value: string; detail: string; percentValue: number; color: 'blue' | 'amber' }) {
-  return <article className="panel metric-panel">
+  return <Card className="metric-panel">
     <div className="metric-top"><span className={`icon-chip ${color}`}>{icon}</span><span className="panel-kicker">{label}</span></div>
     <strong className="metric-value">{value}</strong><span className="metric-detail">{detail}</span>
     <div className="progress-track" role="progressbar" aria-label={`${label} utilizado`} aria-valuenow={Math.round(percentValue)} aria-valuemin={0} aria-valuemax={100}><span className={color} style={{ width: `${Math.max(0, Math.min(100, percentValue))}%` }} /></div>
     <span className="progress-label">{percent(percentValue)} utilizado</span>
-  </article>
-}
-
-function MetricChart({ values }: { values: number[] }) {
-  const line = useMemo(() => {
-    if (!values.length) return ''
-    const points = values.map((value, index) => `${values.length === 1 ? 10 : 10 + (index / (values.length - 1)) * 380},${94 - (Math.max(0, Math.min(value, 100)) / 100) * 76}`)
-    return points.join(' ')
-  }, [values])
-  const latest = values.at(-1) ?? 0
-  const x = values.length < 2 ? 390 : 390
-  const y = 94 - (Math.max(0, Math.min(latest, 100)) / 100) * 76
-  return <div className="chart-wrap" role="img" aria-label={values.length ? `Historial de uso de CPU, valor actual ${percent(latest)}` : 'Esperando primera muestra de uso de CPU'}>
-    <svg viewBox="0 0 400 112" preserveAspectRatio="none" aria-hidden="true">
-      {[18, 43, 68, 94].map((lineY) => <line key={lineY} x1="0" x2="400" y1={lineY} y2={lineY} className="chart-grid" />)}
-      {line && <><polyline points={`10,94 ${line} 390,94`} className="chart-area" /><polyline points={line} className="chart-line" /><circle cx={x} cy={y} r="3.5" className="chart-point" /></>}
-    </svg>
-    {!values.length && <span className="chart-empty">Esperando primera muestra…</span>}
-    <div className="chart-scale"><span>100 %</span><span>50 %</span><span>0 %</span></div>
-  </div>
+  </Card>
 }
 
 function SystemPage({ snapshot, error }: { snapshot: Snapshot | null; error: boolean }) {
