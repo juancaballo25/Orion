@@ -1,4 +1,4 @@
-package main
+package marketplace
 
 import (
 	"context"
@@ -20,6 +20,8 @@ import (
 
 //go:embed manifests/*.json
 var manifestFS embed.FS
+
+// ... (rest of the file with adjusted exported names if needed)
 
 type marketPort struct {
 	Host      int    `json:"host"`
@@ -262,7 +264,7 @@ func loadMarketplaceCatalog() ([]*appManifest, error) {
 	return apps, nil
 }
 
-func newMarketplace(statePath string) (*marketplace, error) {
+func NewMarketplace(statePath string) (*marketplace, error) {
 	apps, err := loadMarketplaceCatalog()
 	if err != nil {
 		return nil, err

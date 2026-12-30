@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-//go:embed frontend/dist
+//go:embed dist
 var frontend embed.FS
 
 type serviceInfo struct {
@@ -86,12 +86,12 @@ func main() {
 		Addr: net.JoinHostPort("127.0.0.1", port), Handler: securityHeaders(mux),
 		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	log.Printf("Orión disponible en http://%s", server.Addr)
+	log.Printf("Orión available at http://%s", server.Addr)
 	if slices.Contains(os.Args[1:], "--open") {
 		go func() {
 			time.Sleep(700 * time.Millisecond)
 			if err := exec.Command("xdg-open", "http://"+server.Addr).Start(); err != nil {
-				log.Printf("no se pudo abrir el navegador: %v", err)
+				log.Printf("could not open browser: %v", err)
 			}
 		}()
 	}
@@ -117,7 +117,7 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 func spaHandler() http.Handler {
-	content, err := fs.Sub(frontend, "frontend/dist")
+	content, err := fs.Sub(frontend, "dist")
 	if err != nil {
 		panic(err)
 	}

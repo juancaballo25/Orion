@@ -1,12 +1,11 @@
-#!/usr/bin/env xdg-open
 [Desktop Entry]
 Type=Application
 Name=Orión
 GenericName=Server administration console
-Comment=Administración local de servidores Linux
+Comment=Local Linux server administration
 Exec=/usr/bin/orionf --open
 Icon=orionf
 Terminal=false
 Categories=System;Monitor;
-Keywords=servidor;monitor;systemd;docker;procesos;
+Keywords=server;monitor;systemd;docker;processes;
 StartupNotify=false
